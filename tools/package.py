@@ -6,6 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 VERSION = '1.6.0'
 CORE = 'MansaberTools'
+ARCHIVE_SUFFIX = '-forever'
 ADDONS = [
     (
         'MansaberTools',
@@ -128,9 +129,15 @@ def check_addon(name, is_core, modules):
     return paths
 
 
+def archive_path(suffix=ARCHIVE_SUFFIX):
+    return Path('dist') / f'{CORE}-{VERSION}{suffix}.zip'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--suffix', default=ARCHIVE_SUFFIX,
+                        help=f'Filename suffix before .zip (default: {ARCHIVE_SUFFIX})')
     args = parser.parse_args()
 
     all_paths = []
@@ -139,7 +146,7 @@ def main():
 
     if args.check:
         return
-    archive = Path('dist') / f'{CORE}-{VERSION}.zip'
+    archive = archive_path(args.suffix)
     archive.parent.mkdir(exist_ok=True)
     with ZipFile(archive, 'w') as out:
         for path in all_paths:

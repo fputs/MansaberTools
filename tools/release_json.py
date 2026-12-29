@@ -50,6 +50,8 @@ def main():
                         help='Release tag string written into release.json (default: v<VERSION>)')
     parser.add_argument('--flavor', default='forever',
                         help='Comma-separated WowUp flavor(s) (default: forever)')
+    parser.add_argument('--suffix', default=package.ARCHIVE_SUFFIX,
+                        help=f'Release zip filename suffix before .zip (default: {package.ARCHIVE_SUFFIX})')
     parser.add_argument('--output', default='dist/release.json',
                         help='Output path for release.json (default: dist/release.json)')
     parser.add_argument('--check', action='store_true',
@@ -60,7 +62,7 @@ def main():
     if not flavors:
         raise SystemExit('At least one --flavor is required')
 
-    archive = Path('dist') / f'{package.CORE}-{package.VERSION}.zip'
+    archive = package.archive_path(args.suffix)
     toc = Path(package.CORE) / f'{package.CORE}.toc'
     manifest = build_manifest(args.version_tag, flavors, archive, toc)
 

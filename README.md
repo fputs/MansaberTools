@@ -25,7 +25,7 @@ Mansaber Tools is a modular World of Warcraft Forever (`Interface: 16001`) addon
 3. Click the **Minimap button** or run `/mansaber` to open the Shared Settings window.
 
 ### Manual Zip Install
-1. Download `MansaberTools-<version>.zip` from the latest GitHub Release.
+1. Download `MansaberTools-<version>-forever.zip` from the latest GitHub Release.
 2. Extract all `MansaberTools*` folders directly into your WoW Forever client's `Interface/AddOns/` directory.
 3. Enable `MansaberTools` and your desired modules in WoW's AddOns list and run `/mansaber`.
 

@@ -52,18 +52,24 @@ jobs:
           fi
           python3 tools/release_json.py --version-tag "$TAG" --flavor "$INPUT_FLAVOR" --output dist/release.json
           python3 tools/release_json.py --version-tag "$TAG" --flavor "$INPUT_FLAVOR" --check
+          ZIP_PATH=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import package; print(package.archive_path())')
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "zip=dist/MansaberTools-${VERSION}.zip" >> "$GITHUB_OUTPUT"
+          echo "zip=${ZIP_PATH}" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release (for WowUp & WowUpHub)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.build.outputs.tag }}
+          VERSION: ${{ steps.build.outputs.version }}
           ZIP_PATH: ${{ steps.build.outputs.zip }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP_PATH" dist/release.json --clobber
+            STALE_ZIP="MansaberTools-${VERSION}.zip"
+            if [[ "$STALE_ZIP" != "$(basename "$ZIP_PATH")" ]]; then
+              gh release delete-asset "$TAG" "$STALE_ZIP" -y 2>/dev/null || true
+            fi
           else
             gh release create "$TAG" "$ZIP_PATH" dist/release.json \
               --title "Mansaber Tools ${TAG}" \
