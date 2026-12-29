@@ -1,0 +1,604 @@
+local ns = MansaberTools
+
+ns.VuhDeux = ns.VuhDeux or {}
+local UnitFrame = {}
+ns.VuhDeux.UnitFrame = UnitFrame
+
+local Auras = ns.VuhDeux.Auras
+
+local BAR_TEX = "Interface\\Buttons\\WHITE8x8"
+local BORDER_BACKDROP = {
+    bgFile = BAR_TEX,
+    edgeFile = BAR_TEX,
+    edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+
+local RAID_MARK_COORDS = {
+    [1] = { 0.00, 0.25, 0.00, 0.25 }, -- Star
+    [2] = { 0.25, 0.50, 0.00, 0.25 }, -- Circle
+    [3] = { 0.50, 0.75, 0.00, 0.25 }, -- Diamond
+    [4] = { 0.75, 1.00, 0.00, 0.25 }, -- Triangle
+    [5] = { 0.00, 0.25, 0.25, 0.50 }, -- Moon
+    [6] = { 0.25, 0.50, 0.25, 0.50 }, -- Square
+    [7] = { 0.50, 0.75, 0.25, 0.50 }, -- Cross
+    [8] = { 0.75, 1.00, 0.25, 0.50 }, -- Skull
+}
+
+local ROLE_TEXT = {
+    TANK = "|cff64b5f6T|r",
+    HEALER = "|cff66bb6aH|r",
+}
+
+local HEALER_CLASSES = {
+    DRUID = true,
+    PRIEST = true,
+    PALADIN = true,
+    SHAMAN = true,
+    MONK = true,
+    EVOKER = true,
+}
+
+local POWER_FALLBACK = {
+    [0] = { 0.14, 0.44, 0.92 }, -- Mana
+    [1] = { 0.85, 0.18, 0.18 }, -- Rage
+    [2] = { 0.92, 0.52, 0.18 }, -- Focus
+    [3] = { 0.96, 0.86, 0.22 }, -- Energy
+    [6] = { 0.18, 0.76, 0.92 }, -- Runic Power
+}
+
+local function cfg()
+    return ns.db and ns.db.vuhdeux
+end
+
+local function createAuraSlot(parent, size)
+    local slot = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    slot._iconSize = size
+    slot:SetSize(size, size)
+    slot:SetBackdrop(BORDER_BACKDROP)
+    slot:SetBackdropColor(0.03, 0.04, 0.06, 0.95)
+    slot:SetBackdropBorderColor(0.20, 0.24, 0.32, 1)
+
+    local tex = slot:CreateTexture(nil, "ARTWORK")
+    tex:SetPoint("TOPLEFT", 1, -1)
+    tex:SetPoint("BOTTOMRIGHT", -1, 1)
+    if tex.SetTexCoord then
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    slot.icon = tex
+
+    local cd = CreateFrame("Cooldown", nil, slot, "CooldownFrameTemplate")
+    cd:SetAllPoints(tex)
+    if cd.SetDrawSwipe then cd:SetDrawSwipe(true) end
+    if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+    if cd.SetReverse then cd:SetReverse(true) end
+    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(false) end
+    cd:Hide()
+    slot.cooldown = cd
+
+    local textLayer = CreateFrame("Frame", nil, slot)
+    textLayer:SetAllPoints(slot)
+    textLayer:SetFrameLevel((slot:GetFrameLevel() or 1) + 4)
+
+    local count = textLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    count:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -1, 1)
+    count:SetJustifyH("RIGHT")
+    count:Hide()
+    slot.count = count
+
+    slot:Hide()
+    return slot
+end
+
+local function classColor(classFile)
+    if classFile and C_ClassColor and C_ClassColor.GetClassColor then
+        local ok, col = pcall(C_ClassColor.GetClassColor, classFile)
+        if ok and col and col.GetRGB then
+            local r, g, b = col:GetRGB()
+            if type(r) == "number" then return r, g, b end
+        end
+    end
+    local rc = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
+    if rc then
+        return rc.r, rc.g, rc.b
+    end
+    return 0.30, 0.68, 0.42
+end
+
+local function healthGradient(pct)
+    if pct <= 0 then return 0.85, 0.16, 0.16 end
+    if pct >= 1 then return 0.18, 0.78, 0.30 end
+    if pct < 0.5 then
+        local t = pct * 2
+        return 0.88, 0.16 + 0.68 * t, 0.16
+    end
+    local t = (pct - 0.5) * 2
+    return 0.88 - 0.70 * t, 0.84 - 0.06 * t, 0.16 + 0.14 * t
+end
+
+local function shouldShowTooltip(c)
+    if ns.ShowTooltips and not ns.ShowTooltips() then
+        return false
+    end
+    local mode = (c and c.tooltipMode) or "ooc"
+    if mode == "never" then return false end
+    if mode == "ooc" and InCombatLockdown and InCombatLockdown() then
+        return false
+    end
+    return true
+end
+
+function UnitFrame:InitButton(btn, isPreview)
+    if btn._hfInitialized then return btn end
+    btn._hfInitialized = true
+    btn._isPreview = isPreview == true
+
+    local baseLevel = (btn.GetFrameLevel and btn:GetFrameLevel()) or 1
+
+    -- Outer frame border & dark missing-health background
+    local bg = CreateFrame("Frame", nil, btn, "BackdropTemplate")
+    bg:SetAllPoints(btn)
+    bg:SetFrameLevel(baseLevel)
+    bg:SetBackdrop(BORDER_BACKDROP)
+    bg:SetBackdropColor(0.06, 0.07, 0.10, 0.94)
+    bg:SetBackdropBorderColor(0.18, 0.22, 0.28, 1)
+    btn.bg = bg
+
+    -- Health bar
+    local healthBar = CreateFrame("StatusBar", nil, btn)
+    healthBar:SetFrameLevel(baseLevel + 1)
+    healthBar:SetStatusBarTexture(BAR_TEX)
+    healthBar:SetMinMaxValues(0, 1)
+    healthBar:SetValue(1)
+    healthBar:SetStatusBarColor(0.24, 0.68, 0.36, 1)
+    btn.healthBar = healthBar
+
+    -- Subtle dispel highlight tint over health bar
+    local dispelTint = healthBar:CreateTexture(nil, "OVERLAY")
+    dispelTint:SetAllPoints(healthBar)
+    dispelTint:SetColorTexture(0.20, 0.60, 1.00, 0.22)
+    dispelTint:Hide()
+    btn.dispelTint = dispelTint
+
+    -- Incoming heal & absorb overlays (non-secret visual enhancement)
+    local healPred = healthBar:CreateTexture(nil, "ARTWORK")
+    healPred:SetColorTexture(0.22, 0.92, 0.45, 0.42)
+    healPred:Hide()
+    btn.healPred = healPred
+
+    local absorbBar = healthBar:CreateTexture(nil, "ARTWORK")
+    absorbBar:SetColorTexture(0.32, 0.84, 1.00, 0.42)
+    absorbBar:Hide()
+    btn.absorbBar = absorbBar
+
+    -- Thin bottom Power / Mana bar
+    local powerBar = CreateFrame("StatusBar", nil, btn)
+    powerBar:SetFrameLevel(baseLevel + 2)
+    powerBar:SetStatusBarTexture(BAR_TEX)
+    powerBar:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
+    powerBar:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+    powerBar:SetHeight(4)
+    powerBar:SetMinMaxValues(0, 1)
+    powerBar:SetValue(1)
+    powerBar:SetStatusBarColor(0.14, 0.44, 0.92, 1)
+    btn.powerBar = powerBar
+
+    -- Aura & indicator overlay layer above bars
+    local overlay = CreateFrame("Frame", nil, btn)
+    overlay:SetAllPoints(btn)
+    overlay:SetFrameLevel(baseLevel + 4)
+    btn.overlay = overlay
+
+    -- Topmost text layer above all aura icons (aura textLayers sit at baseLevel + 9)
+    local textOverlay = CreateFrame("Frame", nil, btn)
+    textOverlay:SetAllPoints(btn)
+    textOverlay:SetFrameLevel(baseLevel + 12)
+    btn.textOverlay = textOverlay
+
+    local nameText = textOverlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nameText:SetPoint("LEFT", healthBar, "LEFT", 4, 0)
+    nameText:SetPoint("RIGHT", healthBar, "RIGHT", -4, 0)
+    nameText:SetJustifyH("CENTER")
+    if nameText.SetJustifyV then nameText:SetJustifyV("MIDDLE") end
+    if nameText.SetShadowOffset then nameText:SetShadowOffset(1, -1) end
+    nameText:SetWordWrap(false)
+    btn.nameText = nameText
+
+    local statusText = textOverlay:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    statusText:SetPoint("TOP", nameText, "BOTTOM", 0, -1)
+    statusText:SetJustifyH("CENTER")
+    statusText:Hide()
+    btn.statusText = statusText
+
+    local roleText = textOverlay:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    roleText:SetPoint("BOTTOMLEFT", textOverlay, "BOTTOMLEFT", 3, 6)
+    roleText:Hide()
+    btn.roleText = roleText
+
+    local raidMark = textOverlay:CreateTexture(nil, "OVERLAY")
+    raidMark:SetSize(13, 13)
+    raidMark:SetPoint("TOP", textOverlay, "TOP", 0, -2)
+    raidMark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    raidMark:Hide()
+    btn.raidMark = raidMark
+
+    -- Pooled aura icon arrays:
+    -- 1. Your HoTs (bottom-right, growing left)
+    btn.hotIcons = {}
+    for i = 1, 4 do
+        btn.hotIcons[i] = createAuraSlot(overlay, 16)
+    end
+    -- 2. Optional Buffs (top-left, growing right; hides in combat when enabled)
+    btn.buffIcons = {}
+    for i = 1, 3 do
+        btn.buffIcons[i] = createAuraSlot(overlay, 14)
+    end
+    -- 3. Prominent Defensives (center-left)
+    btn.defIcons = {}
+    for i = 1, 2 do
+        btn.defIcons[i] = createAuraSlot(overlay, 22)
+    end
+    -- 4. Debuffs (top-right, growing left)
+    btn.debuffIcons = {}
+    for i = 1, 4 do
+        btn.debuffIcons[i] = createAuraSlot(overlay, 16)
+    end
+
+    if not isPreview then
+        btn:SetScript("OnEnter", function(selfBtn)
+            local u = selfBtn._unit or (selfBtn.GetAttribute and ns.SafeString(selfBtn:GetAttribute("unit")))
+            if not u or not shouldShowTooltip(cfg()) then return end
+            if GameTooltip and GameTooltip.SetOwner and GameTooltip.SetUnit then
+                GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
+                pcall(GameTooltip.SetUnit, GameTooltip, u)
+                GameTooltip:Show()
+            end
+        end)
+        btn:SetScript("OnLeave", function()
+            if GameTooltip and GameTooltip.Hide then
+                GameTooltip:Hide()
+            end
+        end)
+    end
+
+    UnitFrame:ApplyStyle(btn, 120, 46, cfg())
+    return btn
+end
+
+function UnitFrame:LayoutAuraSlots(btn, c, showPower)
+    local hotSize = (c and c.hotIconSize) or 16
+    local buffSize = math.max(12, hotSize - 2)
+    local defSize = (c and c.defIconSize) or 22
+    local debSize = (c and c.debuffIconSize) or 16
+    local bottomOffset = showPower and 6 or 2
+
+    -- HoTs: bottom-right, growing left
+    for i = 1, #btn.hotIcons do
+        local slot = btn.hotIcons[i]
+        slot._iconSize = hotSize
+        slot:SetSize(hotSize, hotSize)
+        Auras.StyleCooldownFont(slot)
+        slot:ClearAllPoints()
+        slot:SetPoint("BOTTOMRIGHT", btn.overlay, "BOTTOMRIGHT", -2 - (i - 1) * (hotSize + 2), bottomOffset)
+    end
+
+    -- Optional Buffs: top-left, growing right
+    for i = 1, #btn.buffIcons do
+        local slot = btn.buffIcons[i]
+        slot._iconSize = buffSize
+        slot:SetSize(buffSize, buffSize)
+        Auras.StyleCooldownFont(slot)
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", btn.overlay, "TOPLEFT", 2 + (i - 1) * (buffSize + 2), -2)
+    end
+
+    -- Debuffs: top-right, growing left
+    for i = 1, #btn.debuffIcons do
+        local slot = btn.debuffIcons[i]
+        slot._iconSize = debSize
+        slot:SetSize(debSize, debSize)
+        Auras.StyleCooldownFont(slot)
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPRIGHT", btn.overlay, "TOPRIGHT", -2 - (i - 1) * (debSize + 2), -2)
+    end
+
+    -- Prominent Defensives: center-left so tank/external CDs pop immediately
+    for i = 1, #btn.defIcons do
+        local slot = btn.defIcons[i]
+        slot._iconSize = defSize
+        slot:SetSize(defSize, defSize)
+        Auras.StyleCooldownFont(slot)
+        slot:ClearAllPoints()
+        slot:SetPoint("LEFT", btn.overlay, "LEFT", 6 + (i - 1) * (defSize + 2), -2)
+    end
+end
+
+function UnitFrame:ApplyStyle(btn, w, h, c)
+    if not btn or not btn._hfInitialized then return end
+    if btn._isPreview or not (InCombatLockdown and InCombatLockdown()) then
+        btn:SetSize(w, h)
+    end
+    local showPower = (c and c.powerBarMode or "healers") ~= "off"
+    btn.healthBar:ClearAllPoints()
+    btn.healthBar:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    btn.healthBar:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, showPower and 6 or 1)
+    if showPower then
+        btn.powerBar:Show()
+    else
+        btn.powerBar:Hide()
+    end
+    self:LayoutAuraSlots(btn, c, showPower)
+end
+
+function UnitFrame:UpdateHealth(btn, unit, c)
+    if not btn or not btn.healthBar or not unit then return end
+    local maxHP = UnitHealthMax and UnitHealthMax(unit) or 1
+    local hp = UnitHealth and UnitHealth(unit) or 0
+
+    -- Pass values straight into StatusBar (Midnight/Forever secret-safe C-side rendering)
+    btn.healthBar:SetMinMaxValues(0, maxHP)
+    btn.healthBar:SetValue(hp)
+
+    local dead = (UnitIsDead and ns.Read(UnitIsDead, unit) == true)
+        or (UnitIsGhost and ns.Read(UnitIsGhost, unit) == true)
+        or (UnitIsDeadOrGhost and ns.Read(UnitIsDeadOrGhost, unit) == true)
+    local connected = UnitIsConnected and ns.Read(UnitIsConnected, unit)
+    local offline = connected == false
+
+    local r, g, b
+    if dead or offline then
+        r, g, b = 0.28, 0.28, 0.32
+    elseif c and c.barColorMode == "gradient"
+        and not ns.IsSecret(hp) and not ns.IsSecret(maxHP)
+        and type(hp) == "number" and type(maxHP) == "number" and maxHP > 0 then
+        r, g, b = healthGradient(hp / maxHP)
+    else
+        local _, classFile = nil, nil
+        if UnitClass then
+            local _, cls = UnitClass(unit)
+            classFile = ns.SafeString(cls)
+        end
+        r, g, b = classColor(classFile)
+    end
+    btn.healthBar:SetStatusBarColor(r, g, b, 1)
+
+    -- Incoming heal & absorb prediction overlays (only when values are non-secret)
+    local showPred = c and c.showHealPrediction ~= false
+    if showPred and not dead and not offline
+        and not ns.IsSecret(hp) and not ns.IsSecret(maxHP)
+        and type(hp) == "number" and type(maxHP) == "number" and maxHP > 0 then
+        local barW = btn.healthBar:GetWidth() or 90
+        local inc = UnitGetIncomingHeals and ns.Read(UnitGetIncomingHeals, unit) or 0
+        local abs = UnitGetTotalAbsorbs and ns.Read(UnitGetTotalAbsorbs, unit) or 0
+        local curRatio = math.max(0, math.min(1, hp / maxHP))
+
+        if type(inc) == "number" and inc > 0 then
+            local incRatio = math.min(1 - curRatio, inc / maxHP)
+            if incRatio > 0.005 then
+                btn.healPred:ClearAllPoints()
+                btn.healPred:SetPoint("TOPLEFT", btn.healthBar, "TOPLEFT", barW * curRatio, 0)
+                btn.healPred:SetPoint("BOTTOMLEFT", btn.healthBar, "BOTTOMLEFT", barW * curRatio, 0)
+                btn.healPred:SetWidth(math.max(2, barW * incRatio))
+                btn.healPred:Show()
+            else
+                btn.healPred:Hide()
+            end
+        else
+            btn.healPred:Hide()
+        end
+
+        if type(abs) == "number" and abs > 0 then
+            local absRatio = math.min(1, abs / maxHP)
+            local startX = math.min(barW, barW * math.min(1, curRatio))
+            local availW = math.max(2, math.min(barW - startX, barW * absRatio))
+            if availW <= 2 then
+                -- Full HP with shield: draw crisp absorb overlay anchored to right edge
+                btn.absorbBar:ClearAllPoints()
+                btn.absorbBar:SetPoint("TOPRIGHT", btn.healthBar, "TOPRIGHT", 0, 0)
+                btn.absorbBar:SetPoint("BOTTOMRIGHT", btn.healthBar, "BOTTOMRIGHT", 0, 0)
+                btn.absorbBar:SetWidth(math.max(3, math.min(barW * 0.35, barW * absRatio)))
+            else
+                btn.absorbBar:ClearAllPoints()
+                btn.absorbBar:SetPoint("TOPLEFT", btn.healthBar, "TOPLEFT", startX, 0)
+                btn.absorbBar:SetPoint("BOTTOMLEFT", btn.healthBar, "BOTTOMLEFT", startX, 0)
+                btn.absorbBar:SetWidth(availW)
+            end
+            btn.absorbBar:Show()
+        else
+            btn.absorbBar:Hide()
+        end
+    else
+        btn.healPred:Hide()
+        btn.absorbBar:Hide()
+    end
+end
+
+function UnitFrame:UpdatePower(btn, unit, c)
+    if not btn or not btn.powerBar or not unit then return end
+    local mode = (c and c.powerBarMode) or "healers"
+    if mode == "off" then
+        btn.powerBar:Hide()
+        return
+    end
+
+    local show = (mode == "all")
+    if mode == "healers" then
+        local role = UnitGroupRolesAssigned and ns.Read(UnitGroupRolesAssigned, unit)
+        if role == "HEALER" then
+            show = true
+        elseif role == nil or role == "NONE" then
+            local classFile = nil
+            if UnitClass then
+                local _, cls = UnitClass(unit)
+                classFile = ns.SafeString(cls)
+            end
+            local pType = UnitPowerType and ns.Read(UnitPowerType, unit)
+            if classFile and HEALER_CLASSES[classFile] and (pType == nil or pType == 0) then
+                show = true
+            end
+        end
+    end
+
+    if not show then
+        btn.powerBar:Hide()
+        return
+    end
+
+    local maxP = UnitPowerMax and UnitPowerMax(unit) or 1
+    local curP = UnitPower and UnitPower(unit) or 0
+    btn.powerBar:SetMinMaxValues(0, maxP)
+    btn.powerBar:SetValue(curP)
+
+    local pType = UnitPowerType and ns.Read(UnitPowerType, unit) or 0
+    local col = (PowerBarColor and PowerBarColor[pType]) or nil
+    if col and type(col.r) == "number" then
+        btn.powerBar:SetStatusBarColor(col.r, col.g, col.b, 1)
+    else
+        local fb = POWER_FALLBACK[pType] or POWER_FALLBACK[0]
+        btn.powerBar:SetStatusBarColor(fb[1], fb[2], fb[3], 1)
+    end
+    btn.powerBar:Show()
+end
+
+function UnitFrame:UpdateIdentity(btn, unit, c)
+    if not btn or not unit then return end
+    local full = ns.GetUnitFullName and ns.GetUnitFullName(unit)
+    local display = full
+    if not display and UnitName then
+        display = ns.SafeString(UnitName(unit))
+    end
+    if display and #display > 14 then
+        -- Prefer first name on compact raid tiles so names never clip awkwardly
+        local first = display:match("^(%S+)")
+        display = (first and #first <= 14) and first or display:sub(1, 13)
+    end
+    btn.nameText:SetText(display or unit)
+
+    -- Dead / Ghost / Offline / AFK text
+    local connected = UnitIsConnected and ns.Read(UnitIsConnected, unit)
+    local ghost = UnitIsGhost and ns.Read(UnitIsGhost, unit) == true
+    local dead = (UnitIsDead and ns.Read(UnitIsDead, unit) == true)
+        or (UnitIsDeadOrGhost and ns.Read(UnitIsDeadOrGhost, unit) == true)
+    local afk = UnitIsAFK and ns.Read(UnitIsAFK, unit) == true
+
+    if connected == false then
+        btn.statusText:SetText("|cff9e9e9eOFFLINE|r")
+        btn.statusText:Show()
+    elseif ghost then
+        btn.statusText:SetText("|cffbdbdbdGHOST|r")
+        btn.statusText:Show()
+    elseif dead then
+        btn.statusText:SetText("|cffe57373DEAD|r")
+        btn.statusText:Show()
+    elseif afk then
+        btn.statusText:SetText("|cffffca28AFK|r")
+        btn.statusText:Show()
+    else
+        btn.statusText:Hide()
+    end
+
+    -- Role badge
+    if c and c.showRoleIcon ~= false then
+        local role = UnitGroupRolesAssigned and ns.Read(UnitGroupRolesAssigned, unit)
+        if role and ROLE_TEXT[role] then
+            btn.roleText:SetText(ROLE_TEXT[role])
+            btn.roleText:Show()
+        else
+            btn.roleText:Hide()
+        end
+    else
+        btn.roleText:Hide()
+    end
+
+    -- Raid target icon
+    if c and c.showRaidMarks ~= false and GetRaidTargetIndex then
+        local idx = ns.Read(GetRaidTargetIndex, unit)
+        local coords = idx and RAID_MARK_COORDS[idx]
+        if coords then
+            if btn.raidMark.SetTexCoord then
+                btn.raidMark:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+            end
+            btn.raidMark:Show()
+        else
+            btn.raidMark:Hide()
+        end
+    else
+        btn.raidMark:Hide()
+    end
+end
+
+function UnitFrame:UpdateRange(btn, unit, c)
+    if not btn or not unit then return end
+    local oocAlpha = (c and c.outOfRangeAlpha) or 0.45
+    if unit == "player" or (UnitIsUnit and ns.Read(UnitIsUnit, unit, "player") == true) then
+        btn:SetAlpha(1.0)
+        return
+    end
+    if not UnitInRange then
+        btn:SetAlpha(1.0)
+        return
+    end
+
+    local inRange, checked = UnitInRange(unit)
+    if ns.IsSecret(inRange) then
+        if btn.SetAlphaFromBoolean then
+            pcall(btn.SetAlphaFromBoolean, btn, inRange, 1.0, oocAlpha)
+        else
+            btn:SetAlpha(1.0)
+        end
+        return
+    end
+    if not ns.IsSecret(checked) and checked == false then
+        btn:SetAlpha(1.0)
+        return
+    end
+    btn:SetAlpha(inRange == false and oocAlpha or 1.0)
+end
+
+function UnitFrame:UpdateBorder(btn, unit, c)
+    if not btn or not btn.bg then return end
+    local isTarget = unit and UnitIsUnit and ns.Read(UnitIsUnit, unit, "target") == true
+    local threat = unit and UnitThreatSituation and ns.Read(UnitThreatSituation, unit)
+    local hasAggro = type(threat) == "number" and threat >= 2
+    local dispelHighlight = (c and c.dispelHighlight ~= false) and btn._hasDispellable == true and btn._dispelColor
+
+    if dispelHighlight then
+        local dc = btn._dispelColor
+        btn.dispelTint:SetColorTexture(dc[1], dc[2], dc[3], 0.22)
+        btn.dispelTint:Show()
+    else
+        btn.dispelTint:Hide()
+    end
+
+    if isTarget then
+        btn.bg:SetBackdropBorderColor(0.98, 0.98, 0.98, 1)
+    elseif dispelHighlight then
+        local dc = btn._dispelColor
+        btn.bg:SetBackdropBorderColor(dc[1], dc[2], dc[3], 1)
+    elseif hasAggro then
+        btn.bg:SetBackdropBorderColor(0.95, 0.18, 0.18, 1)
+    else
+        btn.bg:SetBackdropBorderColor(0.18, 0.22, 0.28, 1)
+    end
+end
+
+function UnitFrame:UpdateAuras(btn, unit, inCombat, c)
+    if not btn or not unit then return end
+    local hasDispellable, dispelColor = Auras.UpdateUnit(btn, unit, inCombat, c)
+    btn._hasDispellable = hasDispellable == true
+    btn._dispelColor = dispelColor
+    self:UpdateBorder(btn, unit, c)
+end
+
+function UnitFrame:UpdateAll(btn, unit, inCombat, c)
+    if not btn or not unit then return end
+    if UnitExists and not ns.Read(UnitExists, unit) then
+        return
+    end
+    c = c or cfg()
+    self:UpdateIdentity(btn, unit, c)
+    self:UpdateHealth(btn, unit, c)
+    self:UpdatePower(btn, unit, c)
+    self:UpdateAuras(btn, unit, inCombat, c)
+    self:UpdateRange(btn, unit, c)
+end

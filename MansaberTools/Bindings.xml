@@ -1,0 +1,64 @@
+<Bindings>
+    <Binding name="MANSABERTOOLS_MANAGEMENT" header="MANSABERTOOLS" category="ADDONS">
+        MansaberTools_Management()
+    </Binding>
+    <Binding name="CLICK MansaberToolsWhoNextButton:LeftButton" category="ADDONS"/>
+    <Binding name="MANSABERTOOLS_LFG" category="ADDONS">
+        MansaberTools_LFG()
+    </Binding>
+    <Binding name="CLICK MansaberToolsWhoSelectedButton:LeftButton" category="ADDONS"/>
+    <Binding name="MANSABERTOOLS_STAR" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("STAR", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_CIRCLE" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("CIRCLE", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_DIAMOND" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("DIAMOND", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_TRIANGLE" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("TRIANGLE", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_MOON" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("MOON", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_SQUARE" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("SQUARE", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_CROSS" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("CROSS", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_SKULL" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("SKULL", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_CLEAR" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("CLEAR", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_NEXT" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("NEXT", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_RESET" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("RESET", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_PREVIOUS_ROW" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("PREVIOUS_ROW", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_NEXT_ROW" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("NEXT_ROW", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_DETAILS" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("DETAILS", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_ROLE" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("ROLE", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_BACK" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("BACK", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_INVITE_SELECTED" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("INVITE_SELECTED", keystate)
+    </Binding>
+    <Binding name="MANSABERTOOLS_FISHING" category="ADDONS" runOnUp="true">
+        MansaberTools_Press("FISHING", keystate)
+    </Binding>
+</Bindings>

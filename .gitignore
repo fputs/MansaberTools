@@ -1,0 +1,9 @@
+.local/
+dist/
+__pycache__/
+*.lua.bak
+**/SavedVariables/
+MansaberToolsDB.lua
+/MansaberTools.lua
+/IgnoreListPlus.lua
+/Screener.lua

@@ -1,0 +1,22 @@
+package-as: MansaberTools
+
+move-folders:
+  MansaberTools/MansaberTools: MansaberTools
+  MansaberTools/MansaberTools_Ignore: MansaberTools_Ignore
+  MansaberTools/MansaberTools_LFG: MansaberTools_LFG
+  MansaberTools/MansaberTools_Marks: MansaberTools_Marks
+  MansaberTools/MansaberTools_Bags: MansaberTools_Bags
+  MansaberTools/MansaberTools_Fishing: MansaberTools_Fishing
+  MansaberTools/MansaberTools_CastBar: MansaberTools_CastBar
+  MansaberTools/MansaberTools_VuhDeux: MansaberTools_VuhDeux
+
+ignore:
+  - .github
+  - .gitignore
+  - .luacheckrc
+  - CONTROLLER.md
+  - LICENSE
+  - Makefile
+  - README.md
+  - tests
+  - tools

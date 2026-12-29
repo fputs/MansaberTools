@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Mansaber Tools - Cast Bar
+## Notes: Compact player castbar with cast time, full-queue crafting timer, Quartz-style red lag safezone, Edit Mode sizing and gamepad positioning.
+## Author: fputs
+## Version: 1.6.0
+## Dependencies: MansaberTools
+
+Latency.lua
+Crafting.lua
+CastBar.lua
+Init.lua

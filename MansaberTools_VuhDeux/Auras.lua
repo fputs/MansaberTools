@@ -1,0 +1,545 @@
+local ns = MansaberTools
+
+ns.VuhDeux = ns.VuhDeux or {}
+local Auras = {}
+ns.VuhDeux.Auras = Auras
+
+local Spells = ns.VuhDeux.Spells
+
+-- Secret-safe aura list query using Forever 16001 / Midnight 12.0 C_UnitAuras APIs.
+function Auras.Fetch(unit, filter, maxCount)
+    local out = {}
+    if not unit or not C_UnitAuras then
+        return out
+    end
+    local limit = maxCount or 40
+
+    if C_UnitAuras.GetUnitAuras then
+        local ok, list = pcall(C_UnitAuras.GetUnitAuras, unit, filter, limit)
+        if ok and type(list) == "table" and not ns.IsSecret(list) then
+            for i = 1, #list do
+                local aura = list[i]
+                if aura ~= nil and not ns.IsSecret(aura) then
+                    out[#out + 1] = aura
+                    if #out >= limit then break end
+                end
+            end
+            return out
+        end
+    end
+
+    if C_UnitAuras.GetAuraDataByIndex then
+        for i = 1, 40 do
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
+            if not ok or aura == nil or ns.IsSecret(aura) then
+                break
+            end
+            out[#out + 1] = aura
+            if #out >= limit then break end
+        end
+    end
+
+    return out
+end
+
+-- Scale native Cooldown countdown numbers proportionally to the aura icon size
+-- so they never overtake compact 14-24px HoT/debuff/defensive icons.
+function Auras.StyleCooldownFont(iconFrame)
+    local cd = iconFrame and iconFrame.cooldown
+    if not cd or not cd.GetRegions then return end
+    local iconSize = iconFrame._iconSize or (iconFrame.GetWidth and iconFrame:GetWidth()) or 16
+    local fontSize = math.max(8, math.min(13, math.floor(iconSize * 0.52)))
+    if cd._styledFontSize == fontSize then return end
+    local regions = { cd:GetRegions() }
+    local styled = false
+    for i = 1, #regions do
+        local reg = regions[i]
+        if reg and reg.GetObjectType and reg:GetObjectType() == "FontString" and reg.SetFont then
+            local curFont = reg.GetFont and reg:GetFont()
+            local fontPath = (type(curFont) == "string" and curFont ~= "") and curFont
+                or (_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF")
+            pcall(reg.SetFont, reg, fontPath, fontSize, "OUTLINE")
+            styled = true
+        end
+    end
+    if styled then
+        cd._styledFontSize = fontSize
+    end
+end
+
+-- Configure a native Cooldown widget with spinning wheel + optional countdown numbers to 0.
+-- Uses Midnight/Forever secret-safe DurationObject path first, with non-secret fallback.
+function Auras.ApplyCooldown(iconFrame, unit, aura, showCountdown)
+    local cd = iconFrame and iconFrame.cooldown
+    if not cd then return end
+
+    local hideNums = (showCountdown == false)
+    cd.noCooldownCount = hideNums
+    if cd.SetDrawSwipe then cd:SetDrawSwipe(true) end
+    if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+    if cd.SetReverse then cd:SetReverse(true) end
+    if cd.SetHideCountdownNumbers then
+        cd:SetHideCountdownNumbers(hideNums)
+    end
+    if not hideNums then
+        Auras.StyleCooldownFont(iconFrame)
+    end
+
+    -- Path 1: Secret-safe DurationObject (works in combat under Forever 16001 / Midnight 12.0)
+    if unit and aura and aura.auraInstanceID ~= nil
+        and C_UnitAuras and C_UnitAuras.GetAuraDuration
+        and cd.SetCooldownFromDurationObject then
+        local okDur, durObj = pcall(C_UnitAuras.GetAuraDuration, unit, aura.auraInstanceID)
+        if okDur and durObj ~= nil then
+            local okSet = pcall(cd.SetCooldownFromDurationObject, cd, durObj)
+            if okSet then
+                cd:Show()
+                return
+            end
+        end
+    end
+
+    -- Path 2: Non-secret numeric duration + expirationTime fallback
+    local dur = aura and aura.duration
+    local exp = aura and aura.expirationTime
+    if dur ~= nil and exp ~= nil
+        and not ns.IsSecret(dur) and not ns.IsSecret(exp)
+        and type(dur) == "number" and type(exp) == "number"
+        and dur > 0 and exp > 0 then
+        if cd.SetCooldown then
+            cd:SetCooldown(exp - dur, dur)
+        end
+        cd:Show()
+        return
+    end
+
+    if cd.Clear then cd:Clear() end
+    cd:Hide()
+end
+
+function Auras.ApplyStacks(iconFrame, unit, aura)
+    local countText = iconFrame and iconFrame.count
+    if not countText then return end
+
+    -- Path 1: Secret-safe display string (safe to pass directly into FontString:SetText)
+    if unit and aura and aura.auraInstanceID ~= nil
+        and C_UnitAuras and C_UnitAuras.GetAuraApplicationDisplayCount then
+        local ok, txt = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, unit, aura.auraInstanceID, 2, 99)
+        if ok and txt ~= nil then
+            countText:SetText(txt)
+            countText:Show()
+            return
+        end
+    end
+
+    -- Path 2: Non-secret numeric stack count
+    local apps = aura and aura.applications
+    if apps ~= nil and not ns.IsSecret(apps) and type(apps) == "number" and apps > 1 then
+        countText:SetText(tostring(apps))
+        countText:Show()
+        return
+    end
+
+    countText:SetText("")
+    countText:Hide()
+end
+
+function Auras.ApplyDispelColor(iconFrame, unit, aura)
+    local r, g, b = 0.85, 0.22, 0.22
+    local resolved = false
+
+    -- Try Blizzard's secret-safe dispel type color helper if present
+    if unit and aura and aura.auraInstanceID ~= nil
+        and C_UnitAuras and C_UnitAuras.GetAuraDispelTypeColor then
+        local ok, color = pcall(C_UnitAuras.GetAuraDispelTypeColor, unit, aura.auraInstanceID)
+        if ok and color and not ns.IsSecret(color) and type(color) == "table" then
+            if color.GetRGB then
+                local cr, cg, cb = color:GetRGB()
+                if not ns.IsSecret(cr) and type(cr) == "number" then
+                    r, g, b = cr, cg, cb
+                    resolved = true
+                end
+            elseif type(color.r) == "number" then
+                r, g, b = color.r, color.g, color.b
+                resolved = true
+            end
+        end
+    end
+
+    if not resolved then
+        local c = Spells.GetDispelColor(aura and aura.dispelName)
+        r, g, b = c[1], c[2], c[3]
+    end
+
+    if iconFrame and iconFrame.SetBackdropBorderColor then
+        iconFrame:SetBackdropBorderColor(r, g, b, 1)
+    end
+    return { r, g, b }
+end
+
+local function setIconTexture(iconFrame, tex)
+    if not iconFrame or not iconFrame.icon then return end
+    if tex ~= nil then
+        iconFrame.icon:SetTexture(tex)
+    else
+        iconFrame.icon:SetTexture(134400)
+    end
+end
+
+local function hideUnused(slots, usedCount)
+    if not slots then return end
+    for i = (usedCount or 0) + 1, #slots do
+        local slot = slots[i]
+        if slot then
+            if slot.cooldown and slot.cooldown.Clear then slot.cooldown:Clear() end
+            slot:Hide()
+        end
+    end
+end
+
+local function isRaidBuffOutOfCombat(aura)
+    if not aura then return false end
+    local name = ns.SafeString(aura.name)
+    if name and Spells.IsKnownRaidBuffName(name) then
+        return true
+    end
+    -- Out-of-combat long-duration / permanent buffs (> 180s or 0 duration) belong in the
+    -- Buffs slot rather than the combat HoTs row.
+    local dur = aura.duration
+    if dur ~= nil and not ns.IsSecret(dur) and type(dur) == "number" then
+        if dur == 0 or dur > 180 then
+            return true
+        end
+    end
+    return false
+end
+
+function Auras.UpdateHoTs(btn, unit, inCombat, cfg)
+    local slots = btn and btn.hotIcons
+    if not slots then return 0 end
+    if not (cfg and cfg.showHoTs) or not unit then
+        hideUnused(slots, 0)
+        return 0
+    end
+
+    local maxHoTs = math.min(#slots, (cfg and cfg.maxHoTs) or 4)
+    local filter = inCombat and "HELPFUL|PLAYER|RAID_IN_COMBAT" or "HELPFUL|PLAYER"
+    local raw = Auras.Fetch(unit, filter, 16)
+    local used = 0
+
+    for i = 1, #raw do
+        local aura = raw[i]
+        if inCombat or not isRaidBuffOutOfCombat(aura) then
+            used = used + 1
+            local slot = slots[used]
+            slot:SetAlpha(1)
+            setIconTexture(slot, aura.icon)
+            if slot.SetBackdropBorderColor then
+                slot:SetBackdropBorderColor(0.28, 0.85, 0.45, 0.95)
+            end
+            Auras.ApplyCooldown(slot, unit, aura, cfg.showHoTCountdown ~= false)
+            Auras.ApplyStacks(slot, unit, aura)
+            slot:Show()
+            if used >= maxHoTs then break end
+        end
+    end
+
+    hideUnused(slots, used)
+    return used
+end
+
+local function findMatchingGroup(auraName, groups)
+    local safe = ns.SafeString(auraName)
+    if not safe or safe == "" then return nil end
+    local low = string.lower(safe)
+    for i = 1, #groups do
+        local g = groups[i]
+        for j = 1, #g.spells do
+            if string.lower(g.spells[j]) == low then
+                return g
+            end
+        end
+    end
+    return nil
+end
+
+function Auras.UpdateBuffs(btn, unit, inCombat, cfg)
+    local slots = btn and btn.buffIcons
+    if not slots then return 0 end
+
+    -- Hide optional buffs completely when disabled or hidden in combat.
+    if not (cfg and cfg.showBuffs) or not unit then
+        hideUnused(slots, 0)
+        return 0
+    end
+    if inCombat and cfg.hideBuffsInCombat ~= false then
+        hideUnused(slots, 0)
+        return 0
+    end
+
+    local mode = cfg.buffDisplayMode or "active"
+    if inCombat and mode == "missing" then
+        -- Missing-buff evaluation requires readable aura names; stay hidden during combat.
+        hideUnused(slots, 0)
+        return 0
+    end
+
+    local maxBuffs = #slots
+    local watched = Spells.GetWatchedBuffGroups(cfg)
+    local used = 0
+
+    if inCombat then
+        -- Combat active mode when user opted to keep buffs visible during combat:
+        -- use C-side HELPFUL|RAID (or HELPFUL|PLAYER|RAID when onlyCastableBuffs is enabled).
+        local combatFilter = cfg.onlyCastableBuffs and "HELPFUL|PLAYER|RAID" or "HELPFUL|RAID"
+        local raw = Auras.Fetch(unit, combatFilter, maxBuffs)
+        for i = 1, #raw do
+            local aura = raw[i]
+            used = used + 1
+            local slot = slots[used]
+            slot:SetAlpha(1)
+            setIconTexture(slot, aura.icon)
+            if slot.SetBackdropBorderColor then
+                slot:SetBackdropBorderColor(0.35, 0.72, 0.95, 0.9)
+            end
+            Auras.ApplyCooldown(slot, unit, aura, false)
+            Auras.ApplyStacks(slot, unit, aura)
+            slot:Show()
+            if used >= maxBuffs then break end
+        end
+        hideUnused(slots, used)
+        return used
+    end
+
+    -- Out of combat: inspect unit buffs cleanly
+    local allHelpful = Auras.Fetch(unit, "HELPFUL", 40)
+    local seenSecret = false
+    local presentByKey = {}
+
+    for i = 1, #allHelpful do
+        local aura = allHelpful[i]
+        if ns.IsSecret(aura.name) then
+            seenSecret = true
+        else
+            local matched = findMatchingGroup(aura.name, watched)
+            if matched and not presentByKey[matched.key] then
+                presentByKey[matched.key] = aura
+            end
+        end
+    end
+
+    if mode == "missing" then
+        if seenSecret then
+            hideUnused(slots, 0)
+            return 0
+        end
+        for i = 1, #watched do
+            local g = watched[i]
+            if not presentByKey[g.key] then
+                used = used + 1
+                local slot = slots[used]
+                slot:SetAlpha(0.72)
+                setIconTexture(slot, g.icon)
+                if slot.SetBackdropBorderColor then
+                    slot:SetBackdropBorderColor(0.95, 0.70, 0.18, 0.95)
+                end
+                if slot.cooldown then
+                    if slot.cooldown.Clear then slot.cooldown:Clear() end
+                    slot.cooldown:Hide()
+                end
+                if slot.count then
+                    slot.count:SetText("!")
+                    slot.count:Show()
+                end
+                slot:Show()
+                if used >= maxBuffs then break end
+            end
+        end
+    else
+        -- Active mode out of combat
+        if seenSecret and not next(presentByKey) then
+            local raw = Auras.Fetch(unit, "HELPFUL|RAID", maxBuffs)
+            for i = 1, #raw do
+                local aura = raw[i]
+                used = used + 1
+                local slot = slots[used]
+                slot:SetAlpha(1)
+                setIconTexture(slot, aura.icon)
+                if slot.SetBackdropBorderColor then
+                    slot:SetBackdropBorderColor(0.35, 0.72, 0.95, 0.9)
+                end
+                Auras.ApplyCooldown(slot, unit, aura, false)
+                Auras.ApplyStacks(slot, unit, aura)
+                slot:Show()
+                if used >= maxBuffs then break end
+            end
+        else
+            for i = 1, #watched do
+                local g = watched[i]
+                local aura = presentByKey[g.key]
+                if aura then
+                    used = used + 1
+                    local slot = slots[used]
+                    slot:SetAlpha(1)
+                    setIconTexture(slot, aura.icon or g.icon)
+                    if slot.SetBackdropBorderColor then
+                        slot:SetBackdropBorderColor(0.35, 0.72, 0.95, 0.9)
+                    end
+                    Auras.ApplyCooldown(slot, unit, aura, false)
+                    Auras.ApplyStacks(slot, unit, aura)
+                    slot:Show()
+                    if used >= maxBuffs then break end
+                end
+            end
+        end
+    end
+
+    hideUnused(slots, used)
+    return used
+end
+
+local function recordSeen(seenIDs, aura)
+    local id = aura and aura.auraInstanceID
+    if id ~= nil and not ns.IsSecret(id) then
+        if seenIDs[id] then return true end
+        seenIDs[id] = true
+    end
+    return false
+end
+
+function Auras.UpdateDefensives(btn, unit, cfg)
+    local slots = btn and btn.defIcons
+    if not slots then return 0 end
+    if not (cfg and cfg.showDefensives) or not unit then
+        hideUnused(slots, 0)
+        return 0
+    end
+
+    local maxDefs = #slots
+    local seenIDs = {}
+    local collected = {}
+
+    -- 1. External defensives (Ironbark, Pain Suppression, Blessing of Protection, etc.)
+    local externals = Auras.Fetch(unit, "HELPFUL|EXTERNAL_DEFENSIVE", maxDefs)
+    for i = 1, #externals do
+        local aura = externals[i]
+        if not recordSeen(seenIDs, aura) then
+            collected[#collected + 1] = { aura = aura, kind = "external" }
+        end
+    end
+
+    -- 2. Personal major defensives (Shield Wall, Barkskin, Ice Block, Divine Shield, etc.)
+    if #collected < maxDefs then
+        local personals = Auras.Fetch(unit, "HELPFUL|BIG_DEFENSIVE", maxDefs)
+        for i = 1, #personals do
+            local aura = personals[i]
+            if not recordSeen(seenIDs, aura) then
+                collected[#collected + 1] = { aura = aura, kind = "personal" }
+                if #collected >= maxDefs then break end
+            end
+        end
+    end
+
+    -- 3. Non-secret fallback scan (catches Classic/Forever defensives not yet tagged by C-side filters)
+    if #collected < maxDefs then
+        local helpful = Auras.Fetch(unit, "HELPFUL", 40)
+        for i = 1, #helpful do
+            local aura = helpful[i]
+            local kind = Spells.ClassifyDefensiveName(aura.name)
+            if kind and not recordSeen(seenIDs, aura) then
+                collected[#collected + 1] = { aura = aura, kind = kind }
+                if #collected >= maxDefs then break end
+            end
+        end
+    end
+
+    local used = 0
+    for i = 1, math.min(#collected, maxDefs) do
+        local item = collected[i]
+        used = used + 1
+        local slot = slots[used]
+        slot:SetAlpha(1)
+        setIconTexture(slot, item.aura.icon)
+        if slot.SetBackdropBorderColor then
+            if item.kind == "external" then
+                slot:SetBackdropBorderColor(0.28, 0.88, 1.00, 1)
+            else
+                slot:SetBackdropBorderColor(1.00, 0.78, 0.22, 1)
+            end
+        end
+        Auras.ApplyCooldown(slot, unit, item.aura, true)
+        Auras.ApplyStacks(slot, unit, item.aura)
+        slot:Show()
+    end
+
+    hideUnused(slots, used)
+    return used
+end
+
+function Auras.UpdateDebuffs(btn, unit, cfg)
+    local slots = btn and btn.debuffIcons
+    if not slots then return 0, false, nil end
+
+    local mode = (cfg and cfg.debuffMode) or "dispellable"
+    if mode == "off" or not unit then
+        hideUnused(slots, 0)
+        return 0, false, nil
+    end
+
+    local maxDebuffs = math.min(#slots, (cfg and cfg.maxDebuffs) or 3)
+    local seenIDs = {}
+    local used = 0
+    local hasDispellable = false
+    local highlightColor = nil
+
+    -- Always query dispellable debuffs first so they take priority and drive highlight color.
+    local dispellable = Auras.Fetch(unit, "HARMFUL|RAID_PLAYER_DISPELLABLE", maxDebuffs)
+    for i = 1, #dispellable do
+        local aura = dispellable[i]
+        if not recordSeen(seenIDs, aura) then
+            used = used + 1
+            local slot = slots[used]
+            slot:SetAlpha(1)
+            setIconTexture(slot, aura.icon)
+            local col = Auras.ApplyDispelColor(slot, unit, aura)
+            if not hasDispellable then
+                hasDispellable = true
+                highlightColor = col
+            end
+            Auras.ApplyCooldown(slot, unit, aura, true)
+            Auras.ApplyStacks(slot, unit, aura)
+            slot:Show()
+            if used >= maxDebuffs then break end
+        end
+    end
+
+    -- In "all" mode, fill remaining debuff slots with all harmful auras.
+    if mode == "all" and used < maxDebuffs then
+        local allHarmful = Auras.Fetch(unit, "HARMFUL", 16)
+        for i = 1, #allHarmful do
+            local aura = allHarmful[i]
+            if not recordSeen(seenIDs, aura) then
+                used = used + 1
+                local slot = slots[used]
+                slot:SetAlpha(1)
+                setIconTexture(slot, aura.icon)
+                Auras.ApplyDispelColor(slot, unit, aura)
+                Auras.ApplyCooldown(slot, unit, aura, true)
+                Auras.ApplyStacks(slot, unit, aura)
+                slot:Show()
+                if used >= maxDebuffs then break end
+            end
+        end
+    end
+
+    hideUnused(slots, used)
+    return used, hasDispellable, highlightColor
+end
+
+function Auras.UpdateUnit(btn, unit, inCombat, cfg)
+    Auras.UpdateHoTs(btn, unit, inCombat, cfg)
+    Auras.UpdateBuffs(btn, unit, inCombat, cfg)
+    Auras.UpdateDefensives(btn, unit, cfg)
+    local _, hasDispellable, dispelColor = Auras.UpdateDebuffs(btn, unit, cfg)
+    return hasDispellable, dispelColor
+end

@@ -1,0 +1,811 @@
+-- Integration & regression tests for MansaberTools_VuhDeux.
+local H = dofile("tests/harness.lua")
+
+local function eq(a, b, msg)
+    assert(a == b, (msg or "mismatch") .. ": got " .. tostring(a) .. ", expected " .. tostring(b))
+end
+
+-- === 1. Standalone loading, DB defaults, validation, and zero gamepad hooks ===
+do
+    local ns = H.load(nil, nil, nil, { "MansaberTools_VuhDeux" })
+    assert(ns.IsLoaded("vuhdeux") and ns.Enabled("vuhdeux"), "healframes should load standalone with Core")
+    eq(ns.db.vuhdeux.showSolo, false)
+    eq(ns.db.vuhdeux.hideBlizzardFrames, true)
+    eq(ns.db.vuhdeux.showHoTs, true)
+    eq(ns.db.vuhdeux.showBuffs, true)
+    eq(ns.db.vuhdeux.hideBuffsInCombat, true)
+    eq(ns.db.vuhdeux.showDefensives, true)
+    eq(ns.db.vuhdeux.debuffMode, "dispellable")
+
+    -- Confirm mouse-and-keyboard only: zero gamepad handlers, routes, or TrackWindow registration
+    assert(ns.Controller._gamepadHandlers["vuhdeux"] == nil, "must not register gamepad handler")
+    assert(ns.Controller._pressHandlers["vuhdeux"] == nil, "must not register press handler")
+    assert(ns.Controller._routeProviders["vuhdeux"] == nil, "must not register pad route provider")
+    assert(not ns.Controller.windows[ns.VuhDeux.Frames.anchor], "anchor must not be tracked by bare B")
+    assert(not ns.Controller.windows[ns.VuhDeux.Frames.partyHeader], "partyHeader must not be tracked by bare B")
+
+    -- combatLockToggle must be true for secure frames
+    eq(ns.GetModule("vuhdeux").combatLockToggle, true)
+    assert(#H.errors == 0)
+
+    -- Seamless SavedVariables migration from legacy healframes and deuxdu keys
+    local migrated = H.load({
+        modules = { healframes = true },
+        healframes = { showSolo = true, debuffMode = "all", profiles = { ["test player:default"] = { ["1"] = { action = "spell", value = "Renew" } } } },
+        ui = { healframes = { point = "CENTER", relativePoint = "CENTER", x = 42, y = -120 } },
+    }, nil, nil, { "MansaberTools_VuhDeux" })
+    eq(migrated.db.modules.vuhdeux, true)
+    eq(migrated.db.vuhdeux.showSolo, true)
+    eq(migrated.db.vuhdeux.debuffMode, "all")
+    eq(migrated.db.vuhdeux.profiles["test player:default"]["1"].value, "Renew")
+    eq(migrated.db.ui.vuhdeux.x, 42)
+    eq(migrated.db.healframes, nil)
+
+    local migrated2 = H.load({
+        modules = { deuxdu = true },
+        deuxdu = { onlyCastableBuffs = true, showHoTCountdown = false },
+        ui = { deuxdu = { point = "CENTER", relativePoint = "CENTER", x = -18, y = -90 } },
+    }, nil, nil, { "MansaberTools_VuhDeux" })
+    eq(migrated2.db.modules.vuhdeux, true)
+    eq(migrated2.db.vuhdeux.onlyCastableBuffs, true)
+    eq(migrated2.db.vuhdeux.showHoTCountdown, false)
+    eq(migrated2.db.ui.vuhdeux.x, -18)
+    eq(migrated2.db.deuxdu, nil)
+    assert(#H.errors == 0)
+end
+
+-- === 2. Blizzard Party & Raid frame suppression and clean restore ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.inRaid = false
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    eq(_G.CompactPartyFrame:GetAlpha(), 0)
+    eq(_G.CompactRaidFrameContainer:GetAlpha(), 0)
+    eq(_G.PartyFrame:GetAlpha(), 0)
+    assert(not _G.CompactPartyFrame:IsShown())
+
+    -- Opening Edit Mode pauses suppression cleanly
+    _G.EditModeManagerFrame:Show()
+    eq(_G.CompactPartyFrame:GetAlpha(), 1)
+    _G.EditModeManagerFrame:Hide()
+    eq(_G.CompactPartyFrame:GetAlpha(), 0)
+
+    -- Disabling module restores Blizzard frames cleanly
+    ns.SetEnabled("vuhdeux", false)
+    eq(_G.CompactPartyFrame:GetAlpha(), 1)
+    eq(_G.CompactRaidFrameContainer:GetAlpha(), 1)
+    eq(_G.PartyFrame:GetAlpha(), 1)
+    assert(_G.CompactPartyFrame:IsShown())
+    assert(#H.errors == 0)
+end
+
+-- === 3. Click-casting matrix: NO mouseover, per-char/spec, combat deferral ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.specIndex = 1
+        H.specID = 105
+        H.specName = "Restoration"
+        H.units["party1"] = { first = "Thorin", last = "Stone", class = "WARRIOR", role = "TANK", hp = 80, maxHP = 100 }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local CC = ns.VuhDeux.ClickCast
+    local F = ns.VuhDeux.Frames
+    eq(CC:GetProfileKey(), "test player:spec105")
+
+    local child = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+    F:ApplyLayout()
+
+    -- Defaults: unbound Left = target, unbound Alt+Right = togglemenu, unbound Shift+Left = nil
+    eq(child:GetAttribute("type1"), "target")
+    eq(child:GetAttribute("alt-type2"), "togglemenu")
+    eq(child:GetAttribute("shift-type1"), nil)
+    -- Never wildcard "*type1" so Shift+Left cannot accidentally fall through to target
+    eq(child:GetAttribute("*type1"), nil)
+
+    -- Bind spells across Left, Right, Middle, Button4, Button5 and modifiers
+    assert(CC:SetEntry("", "1", "spell", "Rejuvenation"))
+    assert(CC:SetEntry("", "2", "spell", "Regrowth"))
+    assert(CC:SetEntry("shift-", "1", "spell", "Remove Curse"))
+    assert(CC:SetEntry("ctrl-", "3", "spell", "Swiftmend"))
+    assert(CC:SetEntry("", "4", "focus", ""))
+    assert(CC:SetEntry("alt-", "5", "macro", "/cast [@unit] Nature's Swiftness\n/cast [@unit] Healing Touch"))
+
+    -- Mouseover macros must be strictly rejected
+    local okMouseover, errMsg = CC:SetEntry("ctrl-", "1", "macro", "/cast [@mouseover] Rejuvenation")
+    assert(okMouseover == false and errMsg:find("Mouseover"), "must reject @mouseover macros")
+
+    eq(child:GetAttribute("type1"), "spell")
+    eq(child:GetAttribute("spell1"), "Rejuvenation")
+    eq(child:GetAttribute("type2"), "spell")
+    eq(child:GetAttribute("spell2"), "Regrowth")
+    eq(child:GetAttribute("shift-type1"), "spell")
+    eq(child:GetAttribute("shift-spell1"), "Remove Curse")
+    eq(child:GetAttribute("ctrl-type3"), "spell")
+    eq(child:GetAttribute("ctrl-spell3"), "Swiftmend")
+    eq(child:GetAttribute("type4"), "focus")
+    eq(child:GetAttribute("alt-type5"), "macro")
+    eq(child:GetAttribute("alt-macrotext5"), "/cast [@party1] Nature's Swiftness\n/cast [@party1] Healing Touch")
+
+    -- Per-spec isolation: switching spec switches binding table cleanly
+    H.specIndex = 2
+    H.specID = 104
+    H.specName = "Guardian"
+    H.fire("PLAYER_SPECIALIZATION_CHANGED")
+    eq(CC:GetProfileKey(), "test player:spec104")
+    eq(child:GetAttribute("type1"), "target", "new spec starts with defaults")
+    eq(child:GetAttribute("spell1"), nil)
+
+    -- Switch back to Restoration during combat: deferred cleanly until PLAYER_REGEN_ENABLED
+    H.setCombat(true)
+    H.specIndex = 1
+    H.specID = 105
+    H.specName = "Restoration"
+    H.fire("PLAYER_SPECIALIZATION_CHANGED")
+    eq(CC.pendingApply, true)
+    eq(child:GetAttribute("type1"), "target", "no secure attribute writes during combat")
+
+    H.setCombat(false)
+    eq(CC.pendingApply, false)
+    eq(child:GetAttribute("type1"), "spell")
+    eq(child:GetAttribute("spell1"), "Rejuvenation")
+    assert(#H.errors == 0)
+end
+
+-- === 4. HoTs (spinning wheel + countdown), Buffs (hide in combat + missing mode), Defensives, Debuffs ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.units["party1"] = {
+            first = "Thorin", last = "Stone", class = "WARRIOR", role = "TANK",
+            hp = 72, maxHP = 100, power = 40, maxPower = 100, powerType = 1,
+            inRange = true, threat = 3, raidMark = 8,
+        }
+        H.unitAuras["party1"] = {
+            -- Player HoT (Rejuvenation)
+            {
+                auraInstanceID = 101,
+                name = "Rejuvenation",
+                icon = 136081,
+                duration = 15,
+                expirationTime = H.clock + 12,
+                applications = 1,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true },
+            },
+            -- Stacked HoT (Lifebloom 3 stacks)
+            {
+                auraInstanceID = 102,
+                name = "Lifebloom",
+                icon = 134206,
+                duration = 7,
+                expirationTime = H.clock + 5,
+                applications = 3,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true },
+            },
+            -- Raid Buff (Mark of the Wild) — should appear in Buffs, NOT HoTs
+            {
+                auraInstanceID = 103,
+                name = "Mark of the Wild",
+                icon = 136078,
+                duration = 1800,
+                expirationTime = H.clock + 1750,
+                applications = 1,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|RAID"] = true },
+            },
+            -- External Defensive (Ironbark)
+            {
+                auraInstanceID = 104,
+                name = "Ironbark",
+                icon = 572025,
+                duration = 12,
+                expirationTime = H.clock + 9,
+                applications = 1,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true },
+            },
+            -- Personal Defensive (Shield Wall)
+            {
+                auraInstanceID = 105,
+                name = "Shield Wall",
+                icon = 132362,
+                duration = 12,
+                expirationTime = H.clock + 8,
+                applications = 1,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true },
+            },
+            -- Dispellable Debuff (Curse)
+            {
+                auraInstanceID = 201,
+                name = "Curse of Weakness",
+                icon = 136139,
+                duration = 10,
+                expirationTime = H.clock + 7,
+                dispelName = "Curse",
+                filters = { ["HARMFUL"] = true, ["HARMFUL|RAID_PLAYER_DISPELLABLE"] = true },
+            },
+            -- Non-dispellable Debuff (Bleed)
+            {
+                auraInstanceID = 202,
+                name = "Deep Wound",
+                icon = 132090,
+                duration = 12,
+                expirationTime = H.clock + 10,
+                dispelName = "Bleed",
+                filters = { ["HARMFUL"] = true },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local child = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+    F:ApplyLayout()
+
+    -- HoTs: Rejuvenation + Lifebloom shown (Mark of the Wild excluded from HoT row!)
+    assert(child.hotIcons[1]:IsShown(), "HoT 1 (Rejuv) shown")
+    eq(child.hotIcons[1].icon._texture, 136081)
+    eq(child.hotIcons[1].cooldown._drawSwipe, true, "spinning clock wheel enabled")
+    eq(child.hotIcons[1].cooldown._hideCountdown, false, "countdown numbers to 0 enabled")
+    eq(child.hotIcons[1].cooldown._cdDur, 15)
+    assert(child.hotIcons[2]:IsShown(), "HoT 2 (Lifebloom) shown")
+    eq(child.hotIcons[2].count:GetText(), "3", "Lifebloom stack count")
+    assert(not child.hotIcons[3]:IsShown(), "Mark of the Wild must NOT appear in HoT slots")
+
+    -- Optional Buffs: Mark of the Wild shown out of combat
+    assert(child.buffIcons[1]:IsShown(), "Mark of the Wild shown out of combat")
+    eq(child.buffIcons[1].icon._texture, 136078)
+
+    -- Defensives: Ironbark (external) + Shield Wall (personal) both shown
+    assert(child.defIcons[1]:IsShown(), "Ironbark defensive shown")
+    eq(child.defIcons[1].icon._texture, 572025)
+    eq(child.defIcons[1].cooldown._drawSwipe, true)
+    assert(child.defIcons[2]:IsShown(), "Shield Wall defensive shown")
+    eq(child.defIcons[2].icon._texture, 132362)
+
+    -- Debuffs default = "dispellable": only Curse shown + dispel tint active
+    assert(child.debuffIcons[1]:IsShown(), "Dispellable Curse shown")
+    eq(child.debuffIcons[1].icon._texture, 136139)
+    assert(not child.debuffIcons[2]:IsShown(), "Non-dispellable Bleed hidden in dispellable mode")
+    assert(child.dispelTint:IsShown(), "Dispel highlight tint active")
+
+    -- Switch debuffs to "all": both Curse and Bleed shown
+    ns.db.vuhdeux.debuffMode = "all"
+    F:RefreshAllAuras(false)
+    assert(child.debuffIcons[1]:IsShown() and child.debuffIcons[2]:IsShown(), "All debuffs shown in all mode")
+
+    -- Switch debuffs to "off": all debuffs & dispel highlight hidden
+    ns.db.vuhdeux.debuffMode = "off"
+    F:RefreshAllAuras(false)
+    assert(not child.debuffIcons[1]:IsShown() and not child.debuffIcons[2]:IsShown(), "All debuffs hidden in off mode")
+    assert(not child.dispelTint:IsShown(), "Dispel highlight cleared when debuffs off")
+
+    -- Enter combat: Mark of the Wild disappears immediately when hideBuffsInCombat == true!
+    H.setCombat(true)
+    assert(not child.buffIcons[1]:IsShown(), "Buffs must disappear during combat")
+    assert(child.hotIcons[1]:IsShown(), "HoTs remain visible during combat")
+
+    -- Exit combat: Mark of the Wild returns!
+    H.setCombat(false)
+    assert(child.buffIcons[1]:IsShown(), "Buffs return after combat ends")
+
+    -- Missing buffs mode (OOC): MotW is present, Fortitude/Intellect/Kings are missing -> shown as missing reminders
+    ns.db.vuhdeux.buffDisplayMode = "missing"
+    F:RefreshAllAuras(false)
+    assert(child.buffIcons[1]:IsShown(), "Missing buff reminder shown for Fortitude")
+    eq(child.buffIcons[1].icon._texture, 135987, "Fortitude missing (MotW is present)")
+    eq(child.buffIcons[1].count:GetText(), "!")
+
+    assert(#H.errors == 0)
+end
+
+-- === 5. Forever 16001 / Midnight 12.0 Secret Values Safety in Combat ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.units["party1"] = {
+            first = "Secret", last = "Tank", class = "WARRIOR", role = "TANK",
+            hp = H.secret(55),
+            maxHP = H.secret(100),
+            inRange = H.secret(false),
+        }
+        local fakeDurObj = { _opaque = "DurationObject_101" }
+        H.auraDurations["party1"] = { [301] = fakeDurObj }
+        H.unitAuras["party1"] = {
+            {
+                auraInstanceID = 301,
+                name = H.secret("Rejuvenation"),
+                icon = 136081,
+                duration = H.secret(15),
+                expirationTime = H.secret(115),
+                applications = H.secret(1),
+                filters = { ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local child = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+    F:ApplyLayout()
+
+    H.setCombat(true)
+    ns.db.vuhdeux.barColorMode = "gradient" -- must fall back cleanly without dividing secret HP!
+    H.fire("UNIT_HEALTH", "party1")
+    H.fire("UNIT_AURA", "party1")
+    F:RefreshAllRanges()
+
+    assert(#H.errors == 0, "zero Lua errors when handling secret health, range, and aura fields")
+    assert(child.hotIcons[1]:IsShown(), "secret HoT still renders via C-side filter")
+    assert(child.hotIcons[1].cooldown._cdObj ~= nil, "secret HoT uses SetCooldownFromDurationObject")
+    eq(child.hotIcons[1].cooldown._drawSwipe, true)
+    eq(child.hotIcons[1].cooldown._hideCountdown, false)
+    eq(child._alphaFromBool, true, "secret UnitInRange routed through SetAlphaFromBoolean")
+    eq(child:GetAlpha(), 0.45, "out-of-range alpha applied cleanly")
+    H.setCombat(false)
+end
+
+-- === 6. Preview/Unlock mode, combat auto-lock, Shared Settings UI, and API Probe ===
+do
+    local ns = H.load()
+    local F = ns.VuhDeux.Frames
+
+    assert(F:SetPreview(true, 20), "Preview 20 should open out of combat")
+    eq(F.preview.active, true)
+    eq(F.preview.count, 20)
+    assert(F.previewContainer:IsShown())
+    assert(F.previewContainer:GetWidth() >= 360 and F.previewContainer:GetHeight() >= 190, "preview container must have explicit non-zero dimensions")
+    eq(F.previewContainer:GetFrameStrata(), "FULLSCREEN", "preview must render above DIALOG settings window")
+    assert(F.previewButtons[1]:IsShown() and F.previewButtons[20]:IsShown())
+    assert(not F.previewButtons[21]:IsShown())
+
+    -- Settings Debug / Preview mode toggle; size switching lives solely on the preview bar (5/10/20/40)
+    ns.SettingsUI:Show("vuhdeux", "general")
+    local previewCb = assert(ns.SettingsUI._optionControls["vuhdeux.preview"])
+    assert(ns.SettingsUI._optionControls["vuhdeux.previewSize"] == nil, "preview size selector removed from settings")
+    eq(previewCb:GetChecked(), true)
+    F.previewSizeButtons[40]:GetScript("OnClick")(F.previewSizeButtons[40])
+    eq(F.preview.count, 40)
+    assert(F.previewButtons[40]:IsShown())
+    F.previewSizeButtons[5]:GetScript("OnClick")(F.previewSizeButtons[5])
+    eq(F.preview.count, 5)
+    assert(F.previewButtons[5]:IsShown() and not F.previewButtons[6]:IsShown())
+    F.previewSizeButtons[10]:GetScript("OnClick")(F.previewSizeButtons[10])
+    eq(F.preview.count, 10)
+    assert(F.previewButtons[10]:IsShown() and not F.previewButtons[11]:IsShown())
+    -- Toggle Debug / Preview mode off from Settings
+    previewCb:SetChecked(false)
+    previewCb:GetScript("OnClick")(previewCb)
+    eq(F.preview.active, false)
+    assert(not F.previewContainer:IsShown())
+    -- Re-open for layout/combat checks
+    previewCb:SetChecked(true)
+    previewCb:GetScript("OnClick")(previewCb)
+    eq(F.preview.active, true)
+
+    -- Raid growth direction: Spill right (default) vs Spill left
+    eq(ns.db.vuhdeux.raidGrowDir, "right")
+    eq(F.raidHeaders[1]._points[1].x, 0)
+    assert(F.raidHeaders[2]._points[1].x > 0, "default spills raid groups right")
+
+    ns.SettingsUI:SelectModule("vuhdeux", "layout")
+    local growBtn = assert(ns.SettingsUI._optionControls["vuhdeux.raidGrowDir"])
+    eq(growBtn:GetText(), "Spill right")
+    growBtn:GetScript("OnClick")(growBtn)
+    eq(ns.db.vuhdeux.raidGrowDir, "left")
+    -- Preview flips to TOPRIGHT anchoring with negative X offsets for groups 2..8
+    eq(F.previewContainer._points[1].point, "TOPRIGHT")
+    eq(F.previewButtons[1]._points[1].x, 0)
+    assert(F.previewButtons[6]._points[1].x < 0, "group 2 spills left in preview")
+    -- Live raid headers spill left too (Group 1 at 0, Group 2 at negative X)
+    F:ApplyLayout()
+    eq(F.raidHeaders[1]._points[1].x, 0, "group 1 stays pinned at anchor")
+    assert(F.raidHeaders[2]._points[1].x < 0, "group 2 spills left in live raid headers")
+    -- Rows mode + Spill left uses RIGHT anchor and negative xOffset
+    ns.db.vuhdeux.raidLayout = "rows"
+    F:ApplyLayout()
+    eq(F.raidHeaders[1]:GetAttribute("point"), "RIGHT")
+    assert(F.raidHeaders[1]:GetAttribute("xOffset") < 0, "rows spill left with negative xOffset")
+    -- Restore defaults
+    ns.db.vuhdeux.raidLayout = "columns"
+    ns.db.vuhdeux.raidGrowDir = "right"
+    F:ApplyLayout()
+    ns.SettingsUI:Hide()
+
+    -- Entering combat automatically locks preview
+    H.setCombat(true)
+    eq(F.preview.active, false)
+    assert(not F.previewContainer:IsShown())
+    assert(F:SetPreview(true, 5) == false, "cannot unlock preview during combat")
+    H.setCombat(false)
+
+    -- Shared Settings custom panels render without errors or leaks
+    ns.SettingsUI:Show("vuhdeux")
+    ns.SettingsUI:SelectModule("vuhdeux", "clickcast")
+    assert(ns.VuhDeux.SettingsUI._ccPanel:IsShown())
+    ns.SettingsUI:SelectModule("vuhdeux", "hots_buffs")
+    local buffPanel = ns.VuhDeux.SettingsUI._buffPanel
+    assert(buffPanel and buffPanel:IsShown())
+
+    -- Watched Raid Buffs reorder list: click-to-place Blessing of Kings to slot 1
+    local function buffRow(lbl)
+        for _, r in ipairs(buffPanel.rows) do
+            if r:IsShown() and r.label:GetText() == lbl then return r end
+        end
+    end
+    local kingsRow = assert(buffRow("Blessing of Kings"))
+    assert(kingsRow.cb:GetChecked() and kingsRow.icon:IsShown())
+    kingsRow:GetScript("OnClick")(kingsRow, "LeftButton")
+    buffPanel.rows[1]:GetScript("OnClick")(buffPanel.rows[1], "LeftButton")
+    eq(ns.db.vuhdeux.buffOrder[1], "kings")
+    eq(ns.VuhDeux.Spells.GetWatchedBuffGroups(ns.db.vuhdeux)[1].key, "kings")
+
+    -- Toggle Thorns watch checkbox on
+    local thornsRow = assert(buffRow("Thorns"))
+    assert(not thornsRow.cb:GetChecked())
+    thornsRow.cb:SetChecked(true)
+    thornsRow.cb:GetScript("OnClick")(thornsRow.cb)
+    eq(ns.db.vuhdeux.buffFlags.thorns, true)
+
+    -- Reset Default restores Mark of the Wild at slot 1
+    buffPanel.resetBtn:GetScript("OnClick")(buffPanel.resetBtn)
+    eq(#ns.db.vuhdeux.buffOrder, 0)
+    eq(ns.VuhDeux.Spells.GetWatchedBuffGroups(ns.db.vuhdeux)[1].key, "motw")
+    ns.SettingsUI:Hide()
+
+    -- API Probe records party spellcast observation and prints report
+    H.fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "cast-1", H.secret(740))
+    local lines = F:RunAPIProbe()
+    assert(#lines >= 5, "API probe prints multi-line report")
+    assert(lines[#lines]:find("spellIDSecret=true"), "API probe reports secret spellID observation")
+    assert(#H.errors == 0)
+end
+
+-- === 7. Solo & Party SecureGroupHeader visibility + restricted initialConfigFunction safety ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 0
+        H.inRaid = false
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    -- Solo with showSolo = false: party header hidden
+    assert(not F.partyHeader:IsShown(), "partyHeader hidden solo when showSolo=false")
+
+    -- Verify initialConfigFunction contains no illegal restricted calls (like RegisterForClicks)
+    local snippet = F.partyHeader:GetAttribute("initialConfigFunction") or ""
+    assert(snippet:find("SetWidth", 1, true) and snippet:find("SetHeight", 1, true), "sets width/height")
+    assert(not snippet:find("RegisterForClicks", 1, true), "must NOT call RegisterForClicks in restricted snippet")
+    eq(F.partyHeader:GetAttribute("template"), "SecureUnitButtonTemplate")
+    eq(F.partyHeader:GetAttribute("templateType"), "Button")
+
+    -- Enable showSolo: partyHeader shows immediately and dynamically created child auto-registers!
+    ns.db.vuhdeux.showSolo = true
+    F:ApplyLayout()
+    assert(F.partyHeader:IsShown(), "partyHeader must show solo when showSolo=true")
+    eq(F.partyHeader:GetAttribute("showSolo"), true)
+
+    -- Spawning child via restricted sandbox + header OnAttributeChanged auto-registers & styles it
+    local soloBtn = H.spawnHeaderUnit(F.partyHeader, 1, "player")
+    eq(#F.liveButtons, 1, "child auto-registered via header OnAttributeChanged")
+    assert(soloBtn._hfInitialized, "solo button initialized automatically")
+    eq(soloBtn:GetAttribute("type1"), "target", "click-cast defaults applied automatically")
+    assert(soloBtn.healthBar:GetFrameLevel() > soloBtn.bg:GetFrameLevel(), "healthBar must render above bg")
+    assert(soloBtn.textOverlay:GetFrameLevel() > soloBtn.overlay:GetFrameLevel(), "name layer must render above aura icons")
+    eq(soloBtn.nameText._points[1].point, "LEFT", "name centered vertically on healthBar")
+    eq(soloBtn.nameText._points[1].relTo, soloBtn.healthBar, "name anchored to healthBar middle")
+
+    -- Joining a party with showSolo = false still shows partyHeader
+    ns.db.vuhdeux.showSolo = false
+    H.groupSize = 3
+    H.units["party1"] = { first = "Lyra", last = "Leaf", class = "DRUID", role = "HEALER", hp = 95, maxHP = 100 }
+    H.fire("GROUP_ROSTER_UPDATE")
+    assert(F.partyHeader:IsShown(), "partyHeader must show in party even when showSolo=false")
+    local p1 = H.spawnHeaderUnit(F.partyHeader, 2, "party1")
+    eq(#F.liveButtons, 2)
+    eq(p1._unit, "party1")
+
+    -- Locked by default: no floating buttons or bars attached to the live frame
+    eq(F.unlocked, false)
+    assert(not (F.controlBar and F.controlBar:IsShown()), "no floating bar shown on live frame while locked")
+
+    -- Unlocking from Settings shows the temporary drag handle; locking or combat hides it completely
+    ns.SettingsUI:Show("vuhdeux", "general")
+    local unlockCb = assert(ns.SettingsUI._optionControls["vuhdeux.unlock"])
+    eq(unlockCb:GetChecked(), false)
+    unlockCb:SetChecked(true)
+    unlockCb:GetScript("OnClick")(unlockCb)
+    eq(F.unlocked, true)
+    assert(F.controlBar and F.controlBar:IsShown(), "drag handle shown only while unlocked")
+    assert(not ns.Controller.windows[F.controlBar], "drag handle must stay mouse-only (not TrackWindow)")
+    assert(rawget(F.controlBar, "soloBtn") == nil, "no solo button on the frame itself")
+
+    -- Entering combat automatically locks and hides the drag handle
+    H.setCombat(true)
+    eq(F.unlocked, false, "combat entry auto-locks frame movement")
+    assert(not F.controlBar:IsShown(), "drag handle hidden during combat")
+    eq(F:SetUnlocked(true), false, "cannot unlock during combat")
+    H.setCombat(false)
+    assert(not F.controlBar:IsShown(), "drag handle stays hidden when locked after combat")
+
+    -- Re-unlock and click Lock button on drag handle -> hides handle & unchecks Settings toggle
+    F:SetUnlocked(true)
+    assert(F.controlBar:IsShown())
+    F.controlBar.lockBtn:GetScript("OnClick")(F.controlBar.lockBtn)
+    eq(F.unlocked, false)
+    assert(not F.controlBar:IsShown())
+    eq(ns.SettingsUI._optionControls["vuhdeux.unlock"]:GetChecked(), false)
+
+    -- Solo toggle in Settings ("Turn off during solo play") controls solo visibility
+    H.groupSize = 0
+    H.fire("GROUP_ROSTER_UPDATE")
+    assert(not F.partyHeader:IsShown(), "hidden when solo with showSolo=false")
+
+    local hideSoloCb = assert(ns.SettingsUI._optionControls["vuhdeux.hideSolo"])
+    eq(hideSoloCb:GetChecked(), true, "Turn off during solo play checked by default")
+
+    -- Uncheck "Turn off during solo play" -> solo frame appears (with no on-frame buttons)
+    hideSoloCb:SetChecked(false)
+    hideSoloCb:GetScript("OnClick")(hideSoloCb)
+    eq(ns.db.vuhdeux.showSolo, true)
+    assert(F.partyHeader:IsShown(), "solo frame shown when solo enabled")
+    assert(not F.controlBar:IsShown(), "no floating buttons on solo frame when locked")
+
+    -- Re-check "Turn off during solo play" -> solo frame hides immediately
+    hideSoloCb:SetChecked(true)
+    hideSoloCb:GetScript("OnClick")(hideSoloCb)
+    eq(ns.db.vuhdeux.showSolo, false)
+    assert(not F.partyHeader:IsShown(), "solo frame hidden when turned off in Settings")
+    ns.SettingsUI:Hide()
+    assert(#H.errors == 0)
+end
+
+-- === 8. Clique-style Quickbind spellbook list + All Ranks vs Always Highest Rank toggle ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.units["party1"] = { first = "Thorin", last = "Stone", class = "WARRIOR", role = "TANK", hp = 80, maxHP = 100 }
+        H.spellBookTabs = {
+            {
+                name = "General",
+                offset = 0,
+                items = {
+                    { name = "Attack", subName = "", spellID = 6603, icon = 132150 },
+                    { name = "Shadowmeld", subName = "Racial", spellID = 20580, icon = 132089 },
+                    { name = "Dodge", subName = "Passive", spellID = 81, icon = 136047, isPassive = true },
+                },
+            },
+            {
+                name = "Restoration",
+                offset = 3,
+                items = {
+                    { name = "Healing Touch", subName = "Rank 1", spellID = 5185, icon = 136041 },
+                    { name = "Healing Touch", subName = "Rank 4", spellID = 5188, icon = 136041 },
+                    { name = "Healing Touch", subName = "Rank 11", spellID = 25297, icon = 136042 },
+                    { name = "Rejuvenation", subName = "Rank 1", spellID = 774, icon = 136081 },
+                    { name = "Rejuvenation", subName = "Rank 10", spellID = 25299, icon = 136081 },
+                    { name = "Remove Curse", subName = "", spellID = 2782, icon = 135952 },
+                    { name = "Cat Form", subName = "Shapeshift", spellID = 768, icon = 132115 },
+                },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local Spells = ns.VuhDeux.Spells
+    local CC = ns.VuhDeux.ClickCast
+    local F = ns.VuhDeux.Frames
+    local SUI = ns.VuhDeux.SettingsUI
+    local child = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+
+    -- Highest-rank-only mode (default): deduplicates ranked spells into bare spell names (always casts highest rank)
+    local hiSpells, tabs = Spells.GetPlayerSpells(false)
+    eq(#tabs, 3, "All + General + Restoration")
+    eq(#hiSpells, 5, "Attack & Dodge skipped; Shadowmeld, Cat Form, Healing Touch, Rejuvenation, Remove Curse kept")
+
+    local htHi
+    for _, sp in ipairs(hiSpells) do
+        if sp.name == "Healing Touch" then htHi = sp end
+    end
+    assert(htHi, "Healing Touch present in highest-rank mode")
+    eq(htHi.castValue, "Healing Touch", "bare spell name always casts highest learned rank")
+    eq(htHi.maxRank, 11)
+    eq(htHi.icon, 136042, "uses highest rank icon")
+
+    -- All-ranks mode: lists every individual learned rank with (Rank X), leaving unranked/Shapeshift bare
+    local allSpells = Spells.GetPlayerSpells(true)
+    eq(#allSpells, 8, "3 HT ranks + 2 Rejuv ranks + Remove Curse + Cat Form + Shadowmeld")
+    local hasHT4, hasCatBare = false, false
+    for _, sp in ipairs(allSpells) do
+        if sp.castValue == "Healing Touch(Rank 4)" then hasHT4 = true end
+        if sp.name == "Cat Form" and sp.castValue == "Cat Form" then hasCatBare = true end
+    end
+    assert(hasHT4, "all-ranks mode includes exact Healing Touch(Rank 4)")
+    assert(hasCatBare, "non-rank subtext (Shapeshift) stays bare spell name")
+
+    -- Open Click Casting settings panel
+    ns.SettingsUI:Show("vuhdeux", "clickcast")
+    local panel = SUI._ccPanel
+    assert(panel and panel:IsShown())
+
+    local function findCardByTitlePrefix(prefix)
+        for _, card in ipairs(panel.spellCards) do
+            if card:IsShown() and card.nameText:GetText():find(prefix, 1, true) then
+                return card
+            end
+        end
+    end
+
+    -- Clicking spell icon while Quickbind Mode is OFF does NOT create a binding
+    local htCard = assert(findCardByTitlePrefix("Healing Touch"))
+    eq(SUI.quickbindMode, false)
+    htCard.iconBtn:GetScript("OnClick")(htCard.iconBtn, "LeftButton")
+    eq(CC:CountCustomBindings(), 0, "clicking icon with Quickbind OFF must not bind")
+
+    -- Toggle Quickbind Mode ON and click Healing Touch picture with Shift + Left
+    panel.quickbindBtn:GetScript("OnClick")(panel.quickbindBtn)
+    eq(SUI.quickbindMode, true)
+    H.shiftDown = true
+    htCard = assert(findCardByTitlePrefix("Healing Touch"))
+    htCard.iconBtn:GetScript("OnClick")(htCard.iconBtn, "LeftButton")
+    H.shiftDown = false
+
+    eq(child:GetAttribute("shift-type1"), "spell")
+    eq(child:GetAttribute("shift-spell1"), "Healing Touch", "highest-rank mode binds bare Healing Touch")
+
+    -- Multi-modifier quickbind: Ctrl+Shift+Right on Rejuvenation
+    H.ctrlDown = true
+    H.shiftDown = true
+    local rejuvCard = assert(findCardByTitlePrefix("Rejuvenation"))
+    rejuvCard.iconBtn:GetScript("OnClick")(rejuvCard.iconBtn, "RightButton")
+    H.ctrlDown = false
+    H.shiftDown = false
+    eq(child:GetAttribute("ctrl-shift-type2"), "spell")
+    eq(child:GetAttribute("ctrl-shift-spell2"), "Rejuvenation")
+
+    -- Toggle "Show all spell ranks" ON and quickbind Healing Touch (Rank 4) to Alt + Button4
+    panel.allRanksCb:SetChecked(true)
+    panel.allRanksCb:GetScript("OnClick")(panel.allRanksCb)
+    eq(ns.db.vuhdeux.showAllSpellRanks, true)
+
+    local ht4Card = assert(findCardByTitlePrefix("Healing Touch |cff9aa8b8(Rank 4)"))
+    H.altDown = true
+    ht4Card.iconBtn:GetScript("OnClick")(ht4Card.iconBtn, "Button4")
+    H.altDown = false
+    eq(child:GetAttribute("alt-type4"), "spell")
+    eq(child:GetAttribute("alt-spell4"), "Healing Touch(Rank 4)")
+    eq(CC:CountCustomBindings(), 3)
+
+    -- Closing Settings automatically exits Quickbind Mode
+    ns.SettingsUI:Hide()
+    eq(SUI.quickbindMode, false)
+
+    -- Legacy Classic spellbook fallback works when C_SpellBook has 0 tabs
+    H.spellBookTabs = {}
+    H.legacySpellBookTabs = {
+        {
+            name = "Holy",
+            offset = 0,
+            items = {
+                { name = "Flash Heal", subName = "Rank 1", spellID = 2061, icon = 135907 },
+                { name = "Flash Heal", subName = "Rank 7", spellID = 10917, icon = 135907 },
+            },
+        },
+    }
+    local legHi = Spells.GetPlayerSpells(false)
+    local legAll = Spells.GetPlayerSpells(true)
+    eq(#legHi, 1)
+    eq(legHi[1].castValue, "Flash Heal")
+    eq(#legAll, 2)
+    eq(legAll[1].castValue, "Flash Heal(Rank 1)")
+    eq(legAll[2].castValue, "Flash Heal(Rank 7)")
+    assert(#H.errors == 0)
+end
+
+-- === 9. Only castable buffs (e.g. Druid -> MotW & Thorns) + HoT countdown font scaling & hide toggle ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.units["player"] = { first = "Test", last = "Player", class = "DRUID" }
+        H.units["party1"] = { first = "Thorin", last = "Stone", class = "WARRIOR", role = "TANK", hp = 85, maxHP = 100 }
+        H.spellBookTabs = {
+            {
+                name = "Restoration",
+                offset = 0,
+                items = {
+                    { name = "Mark of the Wild", subName = "Rank 7", spellID = 9885, icon = 136078 },
+                    { name = "Thorns", subName = "Rank 6", spellID = 9910, icon = 136104 },
+                    { name = "Rejuvenation", subName = "Rank 10", spellID = 25299, icon = 136081 },
+                },
+            },
+        }
+        H.unitAuras["party1"] = {
+            {
+                auraInstanceID = 501,
+                name = "Rejuvenation",
+                icon = 136081,
+                duration = 15,
+                expirationTime = H.clock + 11,
+                applications = 1,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true },
+            },
+            {
+                auraInstanceID = 502,
+                name = "Power Word: Fortitude",
+                icon = 135987,
+                duration = 1800,
+                expirationTime = H.clock + 1700,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|RAID"] = true },
+            },
+            {
+                auraInstanceID = 503,
+                name = "Mark of the Wild",
+                icon = 136078,
+                duration = 1800,
+                expirationTime = H.clock + 1700,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|RAID"] = true },
+            },
+            {
+                auraInstanceID = 504,
+                name = "Thorns",
+                icon = 136104,
+                duration = 600,
+                expirationTime = H.clock + 550,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|RAID"] = true },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local child = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+    F:ApplyLayout()
+
+    -- HoT countdown font scaled down cleanly to fit 16px icon (8pt OUTLINE instead of 18pt)
+    eq(child.hotIcons[1].cooldown._hideCountdown, false)
+    eq(child.hotIcons[1].cooldown.noCooldownCount, false)
+    eq(child.hotIcons[1].cooldown._cdText._fontSize, 8, "16px HoT icon scales countdown font to 8pt")
+    eq(child.hotIcons[1].cooldown._cdText._fontFlags, "OUTLINE")
+
+    -- Toggling HoT countdown numbers OFF hides numbers (including OmniCC noCooldownCount) while keeping spinny swipe
+    ns.SettingsUI:Show("vuhdeux", "hots_buffs")
+    local cdCb = assert(ns.SettingsUI._optionControls["vuhdeux.showHoTCountdown"])
+    cdCb:SetChecked(false)
+    cdCb:GetScript("OnClick")(cdCb)
+    eq(ns.db.vuhdeux.showHoTCountdown, false)
+    eq(child.hotIcons[1].cooldown._hideCountdown, true, "countdown numbers hidden")
+    eq(child.hotIcons[1].cooldown.noCooldownCount, true, "OmniCC/third-party countdown suppressed")
+    eq(child.hotIcons[1].cooldown._drawSwipe, true, "spinning clock wheel stays active")
+
+    -- Toggle "Only show buffs I can cast": Druid sees ONLY Mark of the Wild and Thorns (Fortitude hidden!)
+    local castCb = assert(ns.SettingsUI._optionControls["vuhdeux.onlyCastableBuffs"])
+    castCb:SetChecked(true)
+    castCb:GetScript("OnClick")(castCb)
+    eq(ns.db.vuhdeux.onlyCastableBuffs, true)
+    eq(ns.db.vuhdeux.buffFlags.thorns, true, "enabling castable-only auto-checks Druid's Thorns")
+
+    local watched = ns.VuhDeux.Spells.GetWatchedBuffGroups(ns.db.vuhdeux)
+    eq(#watched, 2, "Druid watches only MotW and Thorns")
+    eq(watched[1].key, "motw")
+    eq(watched[2].key, "thorns")
+
+    -- Unit frame buff slots show MotW & Thorns, NOT Power Word: Fortitude
+    assert(child.buffIcons[1]:IsShown() and child.buffIcons[2]:IsShown())
+    assert(not child.buffIcons[3]:IsShown(), "Fortitude filtered out for Druid")
+    eq(child.buffIcons[1].icon._texture, 136078)
+    eq(child.buffIcons[2].icon._texture, 136104)
+
+    -- Watched Raid Buffs list in Settings shows only the 2 Druid buffs and reorders both ways cleanly
+    local buffPanel = ns.VuhDeux.SettingsUI._buffPanel
+    local shownRows = 0
+    for _, r in ipairs(buffPanel.rows) do
+        if r:IsShown() then shownRows = shownRows + 1 end
+    end
+    eq(shownRows, 2, "Settings buff list shows only Druid's 2 castable buffs")
+
+    -- Move MotW (row 1) below Thorns (row 2)
+    buffPanel.rows[1]:GetScript("OnClick")(buffPanel.rows[1], "LeftButton")
+    buffPanel.rows[2]:GetScript("OnClick")(buffPanel.rows[2], "LeftButton")
+    eq(ns.VuhDeux.Spells.GetWatchedBuffGroups(ns.db.vuhdeux)[1].key, "thorns", "Thorns moved to slot 1")
+    eq(ns.VuhDeux.Spells.GetWatchedBuffGroups(ns.db.vuhdeux)[2].key, "motw", "MotW moved to slot 2")
+    ns.SettingsUI:Hide()
+    assert(#H.errors == 0)
+end
+
+print("vuhdeux integration: PASS")

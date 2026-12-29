@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Mansaber Tools - Marks
+## Notes: Target-only and mouseover-first raid target marking with customizable sequences for keyboard and Steam Controller.
+## Author: fputs
+## Version: 1.6.0
+## Dependencies: MansaberTools
+
+Marks.lua
+Init.lua

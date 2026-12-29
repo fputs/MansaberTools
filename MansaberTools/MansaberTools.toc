@@ -1,0 +1,25 @@
+## Interface: 16001
+## Title: Mansaber Tools
+## Notes: Core runtime, shared observations, language detection, hooks, shared settings, minimap button and controller framework for the Mansaber Tools suite.
+## Author: fputs
+## Version: 1.6.0
+## SavedVariables: MansaberToolsDB
+## LoadSavedVariablesFirst: true
+## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
+## AddonCompartmentFunc: MansaberTools_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: MansaberTools_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: MansaberTools_OnAddonCompartmentLeave
+
+Core.lua
+Shared/Manifest.lua
+Shared/Identity.lua
+Shared/Text.lua
+Shared/Language.lua
+Shared/Database.lua
+Shared/Observations.lua
+Shared/Hooks.lua
+Shared/Commands.lua
+UI/Widgets.lua
+UI/Settings.lua
+UI/MinimapButton.lua
+UI/Controller.lua

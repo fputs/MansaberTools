@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Mansaber Tools - VuhDeux
+## Notes: Mouse-and-keyboard party and raid frame replacement with click-casting, HoTs with spinning countdown wheels, combat-hiding buffs, defensives and debuff filters.
+## Author: fputs
+## Version: 1.6.0
+## Dependencies: MansaberTools
+
+Spells.lua
+ClickCast.lua
+Auras.lua
+UnitFrame.lua
+Frames.lua
+SettingsUI.lua
+Init.lua

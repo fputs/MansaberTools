@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: Mansaber Tools - LFG
+## Notes: Unified group-finding window: applicant whispers, private contacts, visible Group Finder/LFG listings, seat counter and /who queue.
+## Author: fputs
+## Version: 1.6.0
+## Dependencies: MansaberTools
+## OptionalDeps: MansaberTools_Ignore
+
+Zones.lua
+GroupFinder.lua
+WhoQueue.lua
+Roster.lua
+Contacts.lua
+Listings.lua
+WhisperTracker.lua
+UI.lua
+Init.lua

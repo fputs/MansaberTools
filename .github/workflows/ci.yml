@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Lua & lint tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lua5.1 luajit lua-check python3 make
+
+      - name: Syntax check & lint
+        run: make check lint LUA=luajit
+
+      - name: Test on LuaJIT
+        run: make test LUA=luajit
+
+      - name: Test on Lua 5.1
+        run: make check test LUA=lua5.1
+
+      - name: Verify release archive & release.json
+        run: |
+          make package
+          python3 tools/release_json.py --check
