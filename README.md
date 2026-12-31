@@ -8,7 +8,7 @@ Mansaber Tools is a modular World of Warcraft Forever (`Interface: 16001`) addon
 
 | Addon folder | Role | Dependencies |
 | --- | --- | --- |
-| `MansaberTools` | Core runtime: shared `MansaberToolsDB`, Shared Settings window, Minimap button, observations cache, language detection, hooks, controller router, `Bindings.xml` | — |
+| `MansaberTools` | Core runtime: shared `MansaberToolsDB`, Shared Settings window, Minimap button, Druid form mana bar on `PlayerFrame`, observations cache, language detection, hooks, controller router, `Bindings.xml` | — |
 | `MansaberTools_LFG` | Unified LFG window (`Applicants` + `Contacts` tabs), factual whisper screening, private contacts, visible Group Finder/LFG listings, seat counter, `/who` queue and native gamepad navigation | `MansaberTools` (optional: Ignore) |
 | `MansaberTools_Ignore` | Account-wide player/guild ignores, native 50-slot sync, spam filters, recruitment scanner, chat filtering, invite safeguards and Ignore Manager | `MansaberTools` |
 | `MansaberTools_Marks` | Target-only and mouseover-first raid marking with customizable sequences and secure `MansaberToolsMarkButton` | `MansaberTools` |
@@ -35,6 +35,7 @@ Mansaber Tools is a modular World of Warcraft Forever (`Interface: 16001`) addon
 | --- | --- |
 | `/mansaber`, `/mansaber settings [module]`, `/mansaber help` | Toggle or open the Shared Settings window, or print command help. |
 | `/mansaber minimap [show\|hide\|reset]` | Show, hide, or reset the minimap launcher button position. |
+| `/mansaber druidmana [on\|off\|status]` | Toggle or inspect the Core Player Frame Druid mana bar in Bear/Cat forms (`mana`). |
 | `/mansaber <ignore\|lfg\|marks\|bags\|fishing\|castbar\|vuhdeux> <on\|off>` | Pause or resume any loaded module without deleting saved data. |
 | `/mansaber stats`, `/mansaber diag`, `/mansaber controller` | Print suite counts, inspect diagnostics, or open the controller binding card. |
 | `/mansaber ignore`, `/mansaber lfg`, `/mansaber bags`, `/mansaber marks` | Open module windows or configure Quick Marks. |

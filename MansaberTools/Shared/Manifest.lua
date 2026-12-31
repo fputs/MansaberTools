@@ -11,8 +11,8 @@ local MODULES = {
         name = "Core",
         addonName = "MansaberTools",
         order = 1,
-        blurb = "Shared settings window, minimap button, observations cache, language detection, hooks and controller router.",
-        keywords = "core suite minimap settings tooltips observations cache ttl controller bindings language",
+        blurb = "Shared settings window, minimap button, Druid form mana bar, observations cache, language detection, hooks and controller router.",
+        keywords = "core suite minimap settings tooltips observations cache ttl controller bindings language druid mana bar shapeshift player frame",
     },
     {
         key = "ignore",

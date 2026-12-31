@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools
 ## Notes: Core runtime, shared observations, language detection, hooks, shared settings, minimap button and controller framework for the Mansaber Tools suite.
 ## Author: fputs
-## Version: 1.6.0
+## Version: 1.7.0
 ## SavedVariables: MansaberToolsDB
 ## LoadSavedVariablesFirst: true
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
@@ -22,4 +22,5 @@ Shared/Commands.lua
 UI/Widgets.lua
 UI/Settings.lua
 UI/MinimapButton.lua
+UI/DruidManaBar.lua
 UI/Controller.lua

@@ -46,13 +46,23 @@ H.frames = {}
 local FrameMT = {}
 FrameMT.__index = FrameMT
 function FrameMT:RegisterEvent(ev) self.events[ev] = true end
-function FrameMT:UnregisterEvent(ev) self.events[ev] = nil end
+function FrameMT:RegisterUnitEvent(ev, unit)
+    self.events[ev] = true
+    self._unitEvents = self._unitEvents or {}
+    self._unitEvents[ev] = unit
+end
+function FrameMT:UnregisterEvent(ev)
+    self.events[ev] = nil
+    if self._unitEvents then self._unitEvents[ev] = nil end
+end
 function FrameMT:SetScript(name, fn) self.scripts[name] = fn end
 function FrameMT:GetScript(name) return self.scripts[name] end
 
 function H.fire(event, ...)
+    local unitArg = select(1, ...)
     for _, f in ipairs(H.frames) do
-        if f.events[event] and f:GetScript("OnEvent") then
+        local unitFilter = f._unitEvents and f._unitEvents[event]
+        if f.events[event] and (not unitFilter or unitArg == nil or unitArg == unitFilter) and f:GetScript("OnEvent") then
             f:GetScript("OnEvent")(f, event, ...)
         end
     end
@@ -122,8 +132,10 @@ local function installGlobals()
         end end
         if k == "GetAttribute" then return function(self, a) return self.attrs[a] end end
         if k == "RegisterEvent" then return FrameMT.RegisterEvent end
+        if k == "RegisterUnitEvent" then return FrameMT.RegisterUnitEvent end
         if k == "UnregisterEvent" then return FrameMT.UnregisterEvent end
         if k:sub(1, 1) == "_" then return nil end
+        if k == "activeAlternatePowerBar" then return nil end
         if k == "GetParent" then return function(self) return self._parent end end
         if k == "SetParent" then return function(self, p) self._parent = p end end
         if k == "SetAlpha" then return function(self, a) self._alpha = a end end
@@ -134,6 +146,32 @@ local function installGlobals()
         if k == "SetValue" then return function(self, v) self._value = v end end
         if k == "GetValue" then return function(self) return self._value or 0 end end
         if k == "SetStatusBarColor" then return function(self, r, g, b, a) self._barColor = { r, g, b, a } end end
+        if k == "SetStatusBarTexture" then return function(self, tex)
+            self._statusBarTextureName = tex
+            self._statusBarTexture = self._statusBarTexture or Stub()
+            self._statusBarTexture._texture = tex
+        end end
+        if k == "GetStatusBarTexture" then return function(self)
+            self._statusBarTexture = self._statusBarTexture or Stub()
+            return self._statusBarTexture
+        end end
+        if k == "CreateMaskTexture" then return function(self)
+            local m = Stub()
+            self._masks = self._masks or {}
+            self._masks[#self._masks + 1] = m
+            return m
+        end end
+        if k == "AddMaskTexture" then return function(self, m)
+            self._appliedMasks = self._appliedMasks or {}
+            self._appliedMasks[#self._appliedMasks + 1] = m
+        end end
+        if k == "SetAtlas" then return function(self, atlas, useSize)
+            self._atlas = atlas
+            self._useAtlasSize = useSize
+        end end
+        if k == "GetAtlas" then return function(self) return self._atlas end end
+        if k == "SetMouseMotionEnabled" then return function(self, v) self._mouseMotion = v == true end end
+        if k == "SetMouseClickEnabled" then return function(self, v) self._mouseClick = v == true end end
         if k == "SetBackdropBorderColor" then return function(self, r, g, b, a) self._borderColor = { r, g, b, a } end end
         if k == "SetColorTexture" then return function(self, r, g, b, a) self._colorTex = { r, g, b, a } end end
         if k == "SetTexture" then return function(self, tex) self._texture = tex end end
@@ -202,6 +240,16 @@ local function installGlobals()
         end end
         if k == "GetText" then return function(self) return rawget(self, "_text") or "" end end
         if k == "SetText" then return function(self, v) rawset(self, "_text", tostring(v or "")) end end
+        if k == "SetFormattedText" then return function(self, fmt, ...)
+            local args = { ... }
+            for i = 1, select("#", ...) do
+                local v = args[i]
+                if type(v) == "table" and getmetatable(v) == SecretMT then
+                    args[i] = v._v
+                end
+            end
+            rawset(self, "_text", string.format(fmt, unpack(args, 1, select("#", ...))))
+        end end
         if k == "GetChecked" then return function(self) return rawget(self, "_checked") == true end end
         if k == "SetChecked" then return function(self, v) rawset(self, "_checked", v and true or false) end end
         if k == "GetVerticalScroll" then return function(self) return rawget(self, "_offset") or 0 end end
@@ -261,6 +309,9 @@ local function installGlobals()
     _G.RegisterStateDriver = function(btn) btn.driver = true end
     _G.InCombatLockdown = function() return H.combat end
     _G.GetCVar = function(name) return H.cvars[name] or "" end
+    _G.C_CVar = {
+        GetCVar = function(name) return H.cvars[name] end,
+    }
     _G.GetCVarBool = function() return H.keyDown end
     _G.GetBindingKey = function(action)
         local v = H.keys[action]
@@ -452,16 +503,34 @@ local function installGlobals()
         if d and d.maxHP ~= nil then return d.maxHP end
         return 100
     end
-    _G.UnitPower = function(u)
+    _G.UnitPower = function(u, pType)
         local d = H.units[u]
-        if d and d.power ~= nil then return d.power end
+        if d then
+            if pType ~= nil and d.powers and d.powers[pType] ~= nil then return d.powers[pType] end
+            if d.power ~= nil then return d.power end
+        end
         return 100
     end
-    _G.UnitPowerMax = function(u)
+    _G.UnitPowerMax = function(u, pType)
         local d = H.units[u]
-        if d and d.maxPower ~= nil then return d.maxPower end
+        if d then
+            if pType ~= nil and d.maxPowers and d.maxPowers[pType] ~= nil then return d.maxPowers[pType] end
+            if d.maxPower ~= nil then return d.maxPower end
+        end
         return 100
     end
+    _G.UnitPowerPercent = function(u, pType)
+        local cur = _G.UnitPower(u, pType)
+        local max = _G.UnitPowerMax(u, pType)
+        local isSecret = (type(cur) == "table" and getmetatable(cur) == SecretMT)
+            or (type(max) == "table" and getmetatable(max) == SecretMT)
+        local cVal = (type(cur) == "table" and getmetatable(cur) == SecretMT) and cur._v or cur
+        local mVal = (type(max) == "table" and getmetatable(max) == SecretMT) and max._v or max
+        local pct = (type(mVal) == "number" and mVal > 0) and (cVal / mVal * 100) or 0
+        return isSecret and H.secret(pct) or pct
+    end
+    _G.CurveConstants = { ScaleTo100 = 1 }
+    _G.TextureKitConstants = { UseAtlasSize = true }
     _G.UnitPowerType = function(u)
         local d = H.units[u]
         return (d and d.powerType) or 0
@@ -565,6 +634,34 @@ local function installGlobals()
     blizzCastBar:SetAlpha(1)
     blizzCastBar:Hide()
     _G.PlayerCastingBarFrame = blizzCastBar
+    local playerFrame = _G.CreateFrame("Frame", "PlayerFrame", _G.UIParent)
+    playerFrame.state = "player"
+    local playerManaBar = _G.CreateFrame("StatusBar", "PlayerFrameManaBar", playerFrame)
+    playerManaBar:SetSize(124, 10)
+    playerManaBar:SetFrameLevel(3)
+    playerManaBar.ManaBarMask = Stub()
+    playerManaBar.ManaBarMask:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Mask", true)
+    local pfContainer = _G.CreateFrame("Frame", nil, playerFrame)
+    pfContainer.FrameTexture = Stub()
+    pfContainer.FrameTexture:Show()
+    pfContainer.AlternatePowerFrameTexture = Stub()
+    pfContainer.AlternatePowerFrameTexture:Hide()
+    pfContainer.FrameFlash = Stub()
+    pfContainer.FrameFlash:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-InCombat", true)
+    playerFrame.PlayerFrameContainer = pfContainer
+    _G.PlayerFrame = playerFrame
+    _G.PlayerFrame_GetManaBar = function() return playerManaBar end
+    _G.PlayerFrame_ToPlayerArt = function()
+        playerFrame.state = "player"
+        pfContainer.AlternatePowerFrameTexture:Hide()
+        pfContainer.FrameTexture:Show()
+        playerManaBar.ManaBarMask:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Mask", true)
+    end
+    _G.PlayerFrame_ToVehicleArt = function()
+        playerFrame.state = "vehicle"
+        pfContainer.AlternatePowerFrameTexture:Hide()
+        pfContainer.FrameTexture:Hide()
+    end
     local editModeFrame = _G.CreateFrame("Frame", "EditModeManagerFrame", _G.UIParent)
     editModeFrame:Hide()
     _G.EditModeManagerFrame = editModeFrame
@@ -661,6 +758,7 @@ local function installGlobals()
     -- Tooltips & Context Menus (16001)
     _G.Enum = {
         TooltipDataType = { Unit = 1, Item = 0 },
+        PowerType = { Mana = 0, Rage = 1, Focus = 2, Energy = 3 },
         BagIndex = { ReagentBag = 5, Keyring = -1 },
         ItemClass = { Weapon = 2 },
         ItemWeaponSubclass = { Fishingpole = 20 },

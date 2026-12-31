@@ -200,6 +200,16 @@ local CORE_SCHEMA = {
                     if ns.MinimapButton then ns.MinimapButton:ResetPosition() end
                 end,
             },
+            { type = "header", name = "Player Frame" },
+            {
+                type = "toggle",
+                key = "core.druidManaBar",
+                name = "Show Druid mana bar in forms",
+                desc = "Attach a native-styled mana bar below the Player Frame power bar while shapeshifted into Bear or Cat form (Druids only).",
+                keywords = "druid mana bar power shapeshift bear cat form player frame",
+                get = function() return ns.DruidManaBarEnabled() end,
+                set = function(val) ns.SetDruidManaBarEnabled(val) end,
+            },
             { type = "header", name = "Shared Integration" },
             {
                 type = "toggle",

@@ -4,7 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-VERSION = '1.6.0'
+VERSION = '1.7.0'
 CORE = 'MansaberTools'
 ARCHIVE_SUFFIX = '-forever'
 ADDONS = [
@@ -24,6 +24,7 @@ ADDONS = [
             'UI/Widgets',
             'UI/Settings',
             'UI/MinimapButton',
+            'UI/DruidManaBar',
             'UI/Controller',
         ],
     ),

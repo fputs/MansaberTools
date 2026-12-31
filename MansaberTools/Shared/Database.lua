@@ -166,6 +166,7 @@ local function validateCore(db)
     if db.coreSettings ~= nil then
         assert(type(db.coreSettings) == "table")
         assert(db.coreSettings.showTooltips == nil or type(db.coreSettings.showTooltips) == "boolean")
+        assert(db.coreSettings.druidManaBar == nil or type(db.coreSettings.druidManaBar) == "boolean")
         for _, k in ipairs({ "retentionTTL", "maxEntries", "guildTTL", "zoneTTL" }) do
             local v = db.coreSettings[k]
             assert(v == nil or (type(v) == "number" and v >= 1 and v < math.huge))

@@ -4,7 +4,7 @@ _G.MansaberTools = ns
 ns.name = addonName
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    ns.version = (getMeta and getMeta(addonName, "Version")) or "1.6.0"
+    ns.version = (getMeta and getMeta(addonName, "Version")) or "1.7.0"
 end
 
 function ns.Print(msg)
@@ -166,6 +166,7 @@ local function closeAllWindows()
     if ns.SettingsUI and ns.SettingsUI.Hide then pcall(ns.SettingsUI.Hide, ns.SettingsUI) end
     if ns.Controller and ns.Controller.frame then pcall(ns.Controller.frame.Hide, ns.Controller.frame) end
     if ns.MinimapButton and ns.MinimapButton.Apply then pcall(ns.MinimapButton.Apply, ns.MinimapButton) end
+    if ns.DruidManaBar and ns.DruidManaBar.Apply then pcall(ns.DruidManaBar.Apply, ns.DruidManaBar) end
 end
 
 local function enterConflict()
