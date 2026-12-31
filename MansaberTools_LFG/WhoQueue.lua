@@ -473,8 +473,9 @@ end)
 -- === Secure /who Button Helpers (LFG-only) ===
 
 local function CreateSecureSmallButton(parent, width, height, label, globalName)
-    local btn = CreateFrame("Button", globalName, parent, "UIPanelButtonTemplate,SecureActionButtonTemplate,SecureHandlerStateTemplate")
+    local btn = CreateFrame("Button", globalName, parent, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
     btn:SetSize(width, height)
+    ns.SkinButton(btn)
     btn:SetText(label)
     btn:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
     if RegisterStateDriver then
@@ -482,10 +483,6 @@ local function CreateSecureSmallButton(parent, width, height, label, globalName)
             if newstate == "locked" then self:SetAttribute("type", nil) end
         ]])
         RegisterStateDriver(btn, "combat", "[combat] locked; open")
-    end
-    local fs = btn:GetFontString()
-    if fs then
-        fs:SetFontObject("GameFontNormalSmall")
     end
     return btn
 end

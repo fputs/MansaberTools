@@ -32,7 +32,7 @@ local function create(parent)
 
     local rule = s:CreateTexture(nil, "ARTWORK")
     rule:SetTexture("Interface\\Buttons\\WHITE8x8")
-    rule:SetVertexColor(0.28, 0.36, 0.48, 0.70)
+    rule:SetVertexColor(0.72, 0.56, 0.22, 0.70)
     rule:SetHeight(1)
     rule:SetPoint("TOPLEFT", s, "TOPLEFT", 0, -(HEADER_H - 2))
     rule:SetPoint("TOPRIGHT", s, "TOPRIGHT", 0, -(HEADER_H - 2))
@@ -57,7 +57,7 @@ function Section:Acquire(parent, name, countText, hintText, onClick)
         s:SetFrameLevel((parent:GetFrameLevel() or 1) + 1)
     end
     s.name = name
-    s.title:SetText("|cff7fd4f7" .. tostring(name) .. "|r")
+    s.title:SetText("|cffffd147" .. tostring(name) .. "|r")
     s.count:SetText(countText or "")
     s.hint:SetText(hintText or "")
     s._onClick = onClick

@@ -11,7 +11,7 @@ local MODULES = {
         name = "Core",
         addonName = "MansaberTools",
         order = 1,
-        blurb = "Shared settings window, minimap button, Druid form mana bar, observations cache, language detection, hooks and controller router.",
+        blurb = "Settings window, minimap button, Druid mana bar, cache and controller.",
         keywords = "core suite minimap settings tooltips observations cache ttl controller bindings language druid mana bar shapeshift player frame",
     },
     {
@@ -19,7 +19,7 @@ local MODULES = {
         name = "Ignore",
         addonName = "MansaberTools_Ignore",
         order = 10,
-        blurb = "Account-wide player and guild ignores, native 50-slot sync, spam filters, recruitment scanner and invite safeguards.",
+        blurb = "Account-wide player/guild ignores, native sync, spam and recruit filters.",
         keywords = "ignore guild spam filter recruit scanner audit review native sync safeguards auto decline",
     },
     {
@@ -27,7 +27,7 @@ local MODULES = {
         name = "LFG",
         addonName = "MansaberTools_LFG",
         order = 20,
-        blurb = "Unified group-finding window: live applicant whispers, private contacts, visible Group Finder/LFG listings, seat counter and /who queue.",
+        blurb = "Applicant whispers, private contacts, Group Finder listings and /who queue.",
         keywords = "lfg applicants screener contacts directory listings dungeon group finder whisper role travel proximity who roster seats pending invite",
     },
     {
@@ -35,7 +35,7 @@ local MODULES = {
         name = "Marks",
         addonName = "MansaberTools_Marks",
         order = 30,
-        blurb = "Target-only and mouseover-first raid target marking with customizable sequences for keyboard and Steam Controller.",
+        blurb = "Target and mouseover raid marking with custom sequences for gamepad.",
         keywords = "marks raid target skull cross moon square mouseover sequence controller",
     },
     {
@@ -43,7 +43,7 @@ local MODULES = {
         name = "Bags",
         addonName = "MansaberTools_Bags",
         order = 40,
-        blurb = "Unified sectioned bag window grouping items by type with live search, quality borders, virtual stacking, bag bar and sort.",
+        blurb = "Sectioned bag grid with search, quality borders, stack merging and sort.",
         keywords = "bags satchel inventory sections consumables crafting trade goods junk quest equipment search sort",
     },
     {
@@ -51,7 +51,7 @@ local MODULES = {
         name = "Fishing",
         addonName = "MansaberTools_Fishing",
         order = 50,
-        blurb = "Single-button fishing via WoW Key Bindings ('Fishing button') when a rod is equipped: cast when idle, reel in while channeling.",
+        blurb = "One-button fishing keybind when a rod is equipped: cast and reel in.",
         keywords = "fishing rod pole cast bobber reel interact keybind controller",
     },
     {
@@ -59,7 +59,7 @@ local MODULES = {
         name = "Cast Bar",
         addonName = "MansaberTools_CastBar",
         order = 70,
-        blurb = "Compact default-sized player castbar with cast time, full-queue profession crafting timer, Quartz-style red lag safezone and Edit Mode sizing.",
+        blurb = "Compact player castbar with lag safezone, craft queue timer and Edit Mode.",
         keywords = "castbar cast bar latency lag quartz safezone crafting profession queue timer countdown edit mode pushback spark",
     },
     {
@@ -67,7 +67,7 @@ local MODULES = {
         name = "VuhDeux",
         addonName = "MansaberTools_VuhDeux",
         order = 80,
-        blurb = "Mouse-and-keyboard party and raid frame replacement with click-casting, Quickbind, HoTs with spinning countdown wheels, combat-hiding buffs, defensives and debuff filters.",
+        blurb = "Party and raid frames with click-casting, Quickbind, HoTs, buffs and debuffs.",
         keywords = "vuhdeux vd deuxdu dd healframes heal frames raid party click cast quickbind clique healbot vuhdo hot buff mark of the wild defensive shield wall ironbark debuff dispel",
     },
 }

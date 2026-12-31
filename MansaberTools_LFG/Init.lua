@@ -141,12 +141,12 @@ local LFG_SETTINGS = {
     {
         key = "general",
         name = "Applicants & Roster",
-        desc = "Configure whisper capture, auto-opening, stale threshold and your default role.",
+        desc = "Whisper capture, auto-open behavior, stale timeout and default role.",
         options = {
             {
                 type = "button",
                 name = "LFG Window",
-                desc = "Open the unified LFG window (Applicants & Contacts).",
+                desc = "Open the LFG window (Applicants & Contacts).",
                 label = "Open LFG",
                 keywords = "lfg applicants contacts listings open window",
                 onClick = function() ns.LFGUI:Show() end,
@@ -155,8 +155,8 @@ local LFG_SETTINGS = {
             {
                 type = "toggle",
                 key = "lfg.autoOpenOnList",
-                name = "Auto-open LFG when listing a group",
-                desc = "Automatically open the LFG window when your Group Finder listing becomes active.",
+                name = "Auto-open LFG when listed",
+                desc = "Open LFG automatically when your Group Finder listing starts.",
                 keywords = "auto open listing lfg",
                 get = function() return ns.lfg and ns.lfg.settings.autoOpenOnList == true end,
                 set = function(val)
@@ -168,8 +168,8 @@ local LFG_SETTINGS = {
             {
                 type = "toggle",
                 key = "lfg.captureAlways",
-                name = "Capture whispers outside Group Finder listings",
-                desc = "Keep capturing applicant whispers even when you have no active Group Finder listing.",
+                name = "Capture whispers when unlisted",
+                desc = "Keep capturing applicant whispers without an active listing.",
                 keywords = "always capture whisper lfg",
                 get = function() return ns.lfg and ns.lfg.settings.captureAlways == true end,
                 set = function(val)
@@ -181,8 +181,8 @@ local LFG_SETTINGS = {
             {
                 type = "toggle",
                 key = "lfg.filterSocialChatter",
-                name = "Skip non-LFG social chatter from friends and guildmates",
-                desc = "Ignore casual whispers from friends or guildmates unless they include LFG or role keywords.",
+                name = "Skip social chatter from friends & guild",
+                desc = "Ignore casual friend/guild whispers unless they mention LFG or roles.",
                 keywords = "social chatter friends guild filter",
                 get = function() return ns.lfg and ns.lfg.settings.filterSocialChatter == true end,
                 set = function(val)
@@ -194,8 +194,8 @@ local LFG_SETTINGS = {
             {
                 type = "number",
                 key = "lfg.staleMinutes",
-                name = "Stale applicant threshold (minutes)",
-                desc = "Dim and sort applicants down after this many minutes without a new whisper (default 10).",
+                name = "Stale applicant timeout (minutes)",
+                desc = "Dim and lower applicants after this many quiet minutes (default 10).",
                 keywords = "stale minutes dim timeout",
                 min = 1, max = 120,
                 get = function() return (ns.lfg and ns.lfg.settings.staleMinutes) or 10 end,
@@ -210,7 +210,7 @@ local LFG_SETTINGS = {
                 type = "toggle",
                 key = "lfg.tanking",
                 name = "Default to 'I'm tanking'",
-                desc = "Count yourself as the party's Tank when computing open dungeon spots.",
+                desc = "Count yourself as Tank when computing open dungeon seats.",
                 keywords = "tanking role tank party seats",
                 get = function() return ns.lfg and ns.lfg.settings.tanking ~= false end,
                 set = function(val)
@@ -223,8 +223,8 @@ local LFG_SETTINGS = {
             {
                 type = "toggle",
                 key = "lfg.gamepadNav",
-                name = "Gamepad D-Pad & face button navigation",
-                desc = "Use D-Pad, LB/RB (Tabs), A (Details), X (Who), Y (Actions) and B (Back) directly while LFG is open without Steam overlays.",
+                name = "Gamepad D-Pad & face buttons",
+                desc = "D-Pad nav, LB/RB tabs, A details, X /who, Y actions, B back.",
                 keywords = "gamepad controller dpad steam deck face buttons native",
                 get = function() return not (ns.lfg and ns.lfg.settings and ns.lfg.settings.gamepadNav == false) end,
                 set = function(val)
@@ -248,8 +248,8 @@ local LFG_SETTINGS = {
             {
                 type = "toggle",
                 key = "lfg.debugMode",
-                name = "LFG debug mode (enables /mansaber fake & preset)",
-                desc = "Allow test slash commands (/mansaber preset, fake, fakelisting) and diagnostic logs.",
+                name = "LFG debug mode",
+                desc = "Enable test commands (/mansaber preset, fake, fakelisting) and logs.",
                 keywords = "debug fake preset simulation mock",
                 get = function() return ns.LFGIsDebugMode() end,
                 set = function(val) ns.LFGSetDebugMode(val) end,

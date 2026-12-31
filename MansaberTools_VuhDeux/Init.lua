@@ -28,7 +28,7 @@ local vuhdeuxDefaults = {
         raidLayout = "columns",
         raidGrowDir = "right",
         barColorMode = "class",
-        powerBarMode = "healers",
+        powerBarMode = "mana",
         showRoleIcon = true,
         showRaidMarks = true,
         showHealPrediction = true,
@@ -67,7 +67,7 @@ local VALID_CLICK_ON = { auto = true, down = true, up = true }
 local VALID_RAID_LAYOUT = { columns = true, rows = true }
 local VALID_GROW_DIRS = { right = true, left = true }
 local VALID_BAR_COLORS = { class = true, gradient = true }
-local VALID_POWER_MODES = { healers = true, all = true, off = true }
+local VALID_POWER_MODES = { mana = true, healers = true, all = true, off = true }
 local VALID_BUFF_MODES = { active = true, missing = true }
 local VALID_DEBUFF_MODES = { off = true, dispellable = true, all = true }
 
@@ -94,6 +94,14 @@ local function validateVuhDeux(db)
 
     DB.ApplyDefaults(db, vuhdeuxDefaults)
     local c = db.vuhdeux
+    assert(c.schemaVersion == nil or (type(c.schemaVersion) == "number" and c.schemaVersion >= 1 and c.schemaVersion % 1 == 0), "Invalid vuhdeux schemaVersion")
+    if (c.schemaVersion or 1) < 2 then
+        -- Upgrade the legacy "healers" default so all mana-using classes show their mana bar.
+        if c.powerBarMode == "healers" then
+            c.powerBarMode = "mana"
+        end
+        c.schemaVersion = 2
+    end
     assert(type(c.showSolo) == "boolean")
     assert(type(c.hideBlizzardFrames) == "boolean")
     assert(VALID_TOOLTIP_MODES[c.tooltipMode], "Invalid vuhdeux tooltipMode")
@@ -213,29 +221,29 @@ local function vdNumber(field, name, desc, keywords, minVal, maxVal)
     }
 end
 
-local TOOLTIP_LABELS = { ooc = "Out of combat only", always = "Always show", never = "Never show" }
-local TOOLTIP_BY_LABEL = { ["Out of combat only"] = "ooc", ["Always show"] = "always", ["Never show"] = "never" }
+local TOOLTIP_LABELS = { ooc = "Out of Combat", always = "Always", never = "Never" }
+local TOOLTIP_BY_LABEL = { ["Out of Combat"] = "ooc", ["Always"] = "always", ["Never"] = "never" }
 
-local CLICK_LABELS = { auto = "Match WoW Key Down CVar", down = "On Mouse Down", up = "On Mouse Up" }
-local CLICK_BY_LABEL = { ["Match WoW Key Down CVar"] = "auto", ["On Mouse Down"] = "down", ["On Mouse Up"] = "up" }
+local CLICK_LABELS = { auto = "WoW Key Down", down = "Mouse Down", up = "Mouse Up" }
+local CLICK_BY_LABEL = { ["WoW Key Down"] = "auto", ["Mouse Down"] = "down", ["Mouse Up"] = "up" }
 
-local LAYOUT_LABELS = { columns = "Columns by raid group", rows = "Rows by raid group" }
-local LAYOUT_BY_LABEL = { ["Columns by raid group"] = "columns", ["Rows by raid group"] = "rows" }
+local LAYOUT_LABELS = { columns = "Group Columns", rows = "Group Rows" }
+local LAYOUT_BY_LABEL = { ["Group Columns"] = "columns", ["Group Rows"] = "rows" }
 
 local GROW_LABELS = { right = "Spill right", left = "Spill left" }
 local GROW_BY_LABEL = { ["Spill right"] = "right", ["Spill left"] = "left" }
 
-local COLOR_LABELS = { class = "Class colors", gradient = "Health gradient (OOC/non-secret)" }
-local COLOR_BY_LABEL = { ["Class colors"] = "class", ["Health gradient (OOC/non-secret)"] = "gradient" }
+local COLOR_LABELS = { class = "Class Colors", gradient = "Health Gradient" }
+local COLOR_BY_LABEL = { ["Class Colors"] = "class", ["Health Gradient"] = "gradient" }
 
-local POWER_LABELS = { healers = "Healers only", all = "All group members", off = "Off" }
-local POWER_BY_LABEL = { ["Healers only"] = "healers", ["All group members"] = "all", ["Off"] = "off" }
+local POWER_LABELS = { mana = "Mana Classes", healers = "Healers Only", all = "All Members", off = "Off" }
+local POWER_BY_LABEL = { ["Mana Classes"] = "mana", ["Healers Only"] = "healers", ["All Members"] = "all", ["Off"] = "off" }
 
-local BUFF_MODE_LABELS = { active = "Show active buffs", missing = "Show missing buffs (OOC only)" }
-local BUFF_MODE_BY_LABEL = { ["Show active buffs"] = "active", ["Show missing buffs (OOC only)"] = "missing" }
+local BUFF_MODE_LABELS = { active = "Active Buffs", missing = "Missing (OOC)" }
+local BUFF_MODE_BY_LABEL = { ["Active Buffs"] = "active", ["Missing (OOC)"] = "missing" }
 
-local DEBUFF_LABELS = { off = "Off", dispellable = "Dispellable only", all = "All debuffs" }
-local DEBUFF_BY_LABEL = { ["Off"] = "off", ["Dispellable only"] = "dispellable", ["All debuffs"] = "all" }
+local DEBUFF_LABELS = { off = "Off", dispellable = "Dispellable", all = "All Debuffs" }
+local DEBUFF_BY_LABEL = { ["Off"] = "off", ["Dispellable"] = "dispellable", ["All Debuffs"] = "all" }
 
 -- === Declarative Shared Settings Schema ===
 
@@ -243,7 +251,7 @@ local VUHDEUX_SETTINGS = {
     {
         key = "general",
         name = "General & Preview",
-        desc = "Mouse-and-keyboard party & raid frame replacement, solo visibility, live unlock preview, and Forever API probe.",
+        desc = "Party and raid frame replacement, solo visibility and unlock preview.",
         options = {
             {
                 type = "text",
@@ -255,7 +263,7 @@ local VUHDEUX_SETTINGS = {
                 type = "toggle",
                 key = "vuhdeux.unlock",
                 name = "Unlock frame to move",
-                desc = "Show a draggable handle above the live frame so you can reposition it with the mouse (auto-locks in combat).",
+                desc = "Show a drag handle above the live frame (auto-locks in combat).",
                 keywords = "vuhdeux unlock lock drag move position handle",
                 disabled = function() return InCombatLockdown and InCombatLockdown() or false end,
                 get = function() return Frames.unlocked == true end,
@@ -267,7 +275,7 @@ local VUHDEUX_SETTINGS = {
                 type = "toggle",
                 key = "vuhdeux.preview",
                 name = "Debug / Preview mode",
-                desc = "Display a draggable fake party or raid grid (use the 5 / 10 / 20 / 40 buttons on the preview bar to switch sizes) with sample HoTs, buffs, defensives and debuffs.",
+                desc = "Show a draggable fake grid (switch 5/10/20/40 on the preview bar).",
                 keywords = "vuhdeux debug preview mode fake test party raid 5 10 20 40 drag move placement",
                 disabled = function() return InCombatLockdown and InCombatLockdown() or false end,
                 get = function() return Frames.preview.active == true end,
@@ -279,7 +287,7 @@ local VUHDEUX_SETTINGS = {
                 type = "toggle",
                 key = "vuhdeux.hideSolo",
                 name = "Turn off during solo play",
-                desc = "Hide Mansaber VuhDeux when you are not in a party or raid (frames automatically reappear when you join a party or raid).",
+                desc = "Hide VuhDeux while solo and reopen automatically in party or raid.",
                 keywords = "vuhdeux solo hide off turn off self frame show",
                 get = function() return not (ns.db and ns.db.vuhdeux and ns.db.vuhdeux.showSolo == true) end,
                 set = function(val)
@@ -288,20 +296,20 @@ local VUHDEUX_SETTINGS = {
                     applyChange()
                 end,
             },
-            vdToggle("hideBlizzardFrames", "Hide Blizzard default Party & Raid frames",
-                "Suppress Blizzard's CompactPartyFrame, CompactRaidFrameContainer and PartyFrame while Mansaber VuhDeux is active (pauses in Edit Mode).",
+            vdToggle("hideBlizzardFrames", "Hide Blizzard Party & Raid frames",
+                "Suppress default Blizzard group frames while VuhDeux is active.",
                 "vuhdeux blizzard hide replace default party raid frames"),
             mapSelect("tooltipMode", "Unit hover tooltips",
-                "Control whether hovering over a unit cell displays the unit tooltip (also respects Core Show Tooltips).",
+                "Show tooltips on unit hover (respects Core Show Tooltips).",
                 "vuhdeux tooltip hover combat",
-                TOOLTIP_LABELS, TOOLTIP_BY_LABEL, { "Out of combat only", "Always show", "Never show" }),
+                TOOLTIP_LABELS, TOOLTIP_BY_LABEL, { "Out of Combat", "Always", "Never" }),
             { type = "header", name = "Forever 16001 Diagnostics" },
             {
                 type = "button",
                 key = "vuhdeux.probe",
                 name = "Run Forever API Probe",
-                desc = "Print Forever 16001 C_UnitAuras / DurationObject / secret-value & spellcast probe results to chat (informs Phase 2 healer CD tracker).",
-                label = "Run API Probe",
+                desc = "Print aura and secret-value API diagnostics to chat.",
+                label = "Run Probe",
                 keywords = "vuhdeux probe api secret values forever cooldown tracker diagnostic",
                 onClick = function()
                     Frames:RunAPIProbe()
@@ -312,12 +320,12 @@ local VUHDEUX_SETTINGS = {
     {
         key = "clickcast",
         name = "Click Casting",
-        desc = "Clique-style Quickbind spell picker and manual click-cast editor (Left/Right/Middle/Button4/Button5 with Shift/Ctrl/Alt). No mouseover casting.",
+        desc = "Quickbind spell picker and manual click-cast editor (no mouseover casting).",
         options = {
             mapSelect("clickOn", "Click trigger edge",
-                "Choose whether click-casts fire on mouse down, mouse up, or match WoW's ActionButtonUseKeyDown setting.",
+                "Fire click-casts on mouse down, mouse up, or match WoW Key Down.",
                 "vuhdeux click down up trigger",
-                CLICK_LABELS, CLICK_BY_LABEL, { "Match WoW Key Down CVar", "On Mouse Down", "On Mouse Up" }),
+                CLICK_LABELS, CLICK_BY_LABEL, { "WoW Key Down", "Mouse Down", "Mouse Up" }),
             {
                 type = "custom",
                 name = "Quickbind & Click-Cast Bindings",
@@ -331,42 +339,42 @@ local VUHDEUX_SETTINGS = {
     {
         key = "layout",
         name = "Layout & Bars",
-        desc = "Separate Party and Raid cell sizes, group arrangement, bar colors, mana bars, range fade and overlays.",
+        desc = "Party and raid cell dimensions, group growth, colors and indicators.",
         options = {
             { type = "header", name = "Dimensions & Grid" },
-            vdNumber("partyWidth", "Party cell width (80-220)", "Width of each unit cell in 5-player party or solo view.", "vuhdeux party width size", 80, 220),
-            vdNumber("partyHeight", "Party cell height (28-80)", "Height of each unit cell in 5-player party or solo view.", "vuhdeux party height size", 28, 80),
-            vdNumber("raidWidth", "Raid cell width (60-180)", "Width of each unit cell in raid groups.", "vuhdeux raid width size", 60, 180),
-            vdNumber("raidHeight", "Raid cell height (24-70)", "Height of each unit cell in raid groups.", "vuhdeux raid height size", 24, 70),
-            vdNumber("spacing", "Cell spacing in pixels (0-16)", "Gap between unit cells and raid groups.", "vuhdeux spacing gap margin", 0, 16),
+            vdNumber("partyWidth", "Party cell width (80-220)", "Cell width in 5-player party or solo view.", "vuhdeux party width size", 80, 220),
+            vdNumber("partyHeight", "Party cell height (28-80)", "Cell height in 5-player party or solo view.", "vuhdeux party height size", 28, 80),
+            vdNumber("raidWidth", "Raid cell width (60-180)", "Cell width in raid groups.", "vuhdeux raid width size", 60, 180),
+            vdNumber("raidHeight", "Raid cell height (24-70)", "Cell height in raid groups.", "vuhdeux raid height size", 24, 70),
+            vdNumber("spacing", "Cell spacing (0-16 px)", "Gap between cells and raid groups.", "vuhdeux spacing gap margin", 0, 16),
             mapSelect("raidLayout", "Raid group orientation",
                 "Arrange raid subgroups 1-8 as vertical columns or horizontal rows.",
                 "vuhdeux raid layout columns rows groups",
-                LAYOUT_LABELS, LAYOUT_BY_LABEL, { "Columns by raid group", "Rows by raid group" }),
+                LAYOUT_LABELS, LAYOUT_BY_LABEL, { "Group Columns", "Group Rows" }),
             mapSelect("raidGrowDir", "Raid growth direction",
-                "Choose whether additional raid groups spill to the right or to the left as raid size increases.",
+                "Spill additional raid groups to the right or to the left.",
                 "vuhdeux raid grow growth spill direction left right expand",
                 GROW_LABELS, GROW_BY_LABEL, { "Spill right", "Spill left" }),
             { type = "header", name = "Bars & Indicators" },
             mapSelect("barColorMode", "Health bar color",
-                "Use class colors or a green-yellow-red health gradient (falls back to class color when health is secret in combat).",
+                "Class colors or health gradient (falls back to class color in combat).",
                 "vuhdeux bar color class gradient health",
-                COLOR_LABELS, COLOR_BY_LABEL, { "Class colors", "Health gradient (OOC/non-secret)" }),
+                COLOR_LABELS, COLOR_BY_LABEL, { "Class Colors", "Health Gradient" }),
             mapSelect("powerBarMode", "Bottom mana / power bar",
-                "Show a thin 4px mana/resource bar along the bottom edge of unit cells.",
-                "vuhdeux mana power resource bar healers",
-                POWER_LABELS, POWER_BY_LABEL, { "Healers only", "All group members", "Off" }),
-            vdToggle("showRoleIcon", "Show Tank / Healer role badges",
-                "Display compact T/H role indicators on group members.", "vuhdeux role tank healer icon"),
+                "Show a thin 4px resource bar along the bottom edge of unit cells.",
+                "vuhdeux mana power resource bar healers classes",
+                POWER_LABELS, POWER_BY_LABEL, { "Mana Classes", "Healers Only", "All Members", "Off" }),
+            vdToggle("showRoleIcon", "Show Tank / Healer role icons",
+                "Display Tank shield and Healer icons on group members.", "vuhdeux role tank healer shield icon badge"),
             vdToggle("showRaidMarks", "Show raid target markers",
-                "Display Skull, Cross, Moon, Square, etc. assigned to party/raid members.", "vuhdeux raid mark skull cross target icon"),
-            vdToggle("showHealPrediction", "Show incoming heals & absorb overlays",
-                "Render incoming heal and shield absorb overlays when non-secret values are available.", "vuhdeux incoming heal prediction absorb shield"),
+                "Display Skull, Cross, Moon, Square, etc. on group members.", "vuhdeux raid mark skull cross target icon"),
+            vdToggle("showHealPrediction", "Show incoming heals & absorbs",
+                "Render incoming heal and shield overlays when values are readable.", "vuhdeux incoming heal prediction absorb shield"),
             {
                 type = "number",
                 key = "vuhdeux.outOfRangePct",
                 name = "Out-of-range opacity % (20-100)",
-                desc = "Alpha opacity for unit frames that are out of spell range (default 45%).",
+                desc = "Opacity for units out of spell range (default 45%).",
                 keywords = "vuhdeux range opacity alpha fade dim",
                 min = 20, max = 100,
                 get = function() return math.floor(((ns.db and ns.db.vuhdeux and ns.db.vuhdeux.outOfRangeAlpha) or 0.45) * 100 + 0.5) end,
@@ -380,7 +388,7 @@ local VUHDEUX_SETTINGS = {
                 type = "button",
                 key = "vuhdeux.resetPos",
                 name = "Reset Frame Position",
-                desc = "Move Mansaber VuhDeux back to the default bottom-center position.",
+                desc = "Return VuhDeux to the default bottom-center anchor.",
                 label = "Reset Position",
                 keywords = "vuhdeux reset position center default",
                 disabled = function() return InCombatLockdown and InCombatLockdown() or false end,
@@ -394,29 +402,29 @@ local VUHDEUX_SETTINGS = {
     {
         key = "hots_buffs",
         name = "HoTs & Buffs",
-        desc = "Your HoTs with spinning countdown wheels and optional raid buffs (like Mark of the Wild) that can hide during combat.",
+        desc = "Your HoT countdown wheels and optional raid buffs that hide in combat.",
         options = {
             { type = "header", name = "Your HoTs (Bottom-Right)" },
             vdToggle("showHoTs", "Show your HoTs",
-                "Show your active HoTs (Rejuvenation, Regrowth, Lifebloom, Renew, Riptide, etc.) with spinning clock wheels.",
+                "Show your active HoTs (Rejuvenation, Renew, Lifebloom, etc.) with countdown wheels.",
                 "vuhdeux hot hots rejuvenation renew regrowth lifebloom wheel clock"),
             vdToggle("showHoTCountdown", "Show HoT countdown numbers",
-                "Display scaled numeric seconds over the spinning HoT wheel (uncheck to remove numbers and show only the spinning countdown).",
+                "Show seconds over the spinning wheel (uncheck for wheel only).",
                 "vuhdeux hot countdown timer numbers hide remove spinny wheel clock seconds zero"),
-            vdNumber("maxHoTs", "Max HoT icons per unit (1-4)", "Maximum number of your HoT icons shown in the bottom-right corner.", "vuhdeux max hots count", 1, 4),
-            vdNumber("hotIconSize", "HoT icon size in pixels (12-24)", "Size of each HoT icon square.", "vuhdeux hot icon size", 12, 24),
-            { type = "header", name = "Optional Buffs (Top-Left, e.g. Mark of the Wild)" },
+            vdNumber("maxHoTs", "Max HoT icons (1-4)", "Max HoT icons shown in the bottom-right corner.", "vuhdeux max hots count", 1, 4),
+            vdNumber("hotIconSize", "HoT icon size (12-24 px)", "Size of each HoT icon square.", "vuhdeux hot icon size", 12, 24),
+            { type = "header", name = "Optional Buffs (Top-Left)" },
             vdToggle("showBuffs", "Show optional buffs",
-                "Show raid buffs such as Mark of the Wild, Power Word: Fortitude, Arcane Intellect and Blessings.",
+                "Show raid buffs (Mark of the Wild, Fortitude, Intellect, Blessings).",
                 "vuhdeux buff buffs mark of the wild fortitude intellect blessings"),
             vdToggle("hideBuffsInCombat", "Hide buffs during combat",
-                "Automatically hide optional buffs as soon as you enter combat and show them again when combat ends.",
+                "Hide optional buffs on entering combat and restore them afterward.",
                 "vuhdeux hide buffs combat mark of the wild disappear"),
             {
                 type = "toggle",
                 key = "vuhdeux.onlyCastableBuffs",
                 name = "Only show buffs I can cast",
-                desc = "Filter watched raid buffs to spells your character can cast (e.g. Druids only see Mark of the Wild and Thorns).",
+                desc = "Filter watched buffs to spells your class can cast.",
                 keywords = "vuhdeux only castable buffs player class druid mark of the wild thorns fortitude intellect blessings",
                 get = function() return ns.db and ns.db.vuhdeux and ns.db.vuhdeux.onlyCastableBuffs == true end,
                 set = function(val)
@@ -429,9 +437,9 @@ local VUHDEUX_SETTINGS = {
                 end,
             },
             mapSelect("buffDisplayMode", "Buff display mode",
-                "Show icons when watched buffs are active, or show missing-buff reminders out of combat.",
+                "Show icons when active, or missing-buff reminders out of combat.",
                 "vuhdeux buff mode active missing rebuff",
-                BUFF_MODE_LABELS, BUFF_MODE_BY_LABEL, { "Show active buffs", "Show missing buffs (OOC only)" }),
+                BUFF_MODE_LABELS, BUFF_MODE_BY_LABEL, { "Active Buffs", "Missing (OOC)" }),
             {
                 type = "custom",
                 name = "Watched Raid Buffs",
@@ -443,8 +451,8 @@ local VUHDEUX_SETTINGS = {
             {
                 type = "input",
                 key = "vuhdeux.customBuffs",
-                name = "Extra custom buff names (comma-separated)",
-                desc = "Optional extra buff names to track in the Buffs slot out of combat (e.g. Battle Shout, Soulstone).",
+                name = "Custom buff names",
+                desc = "Comma-separated extra buffs to track out of combat.",
                 keywords = "vuhdeux custom buffs list names",
                 get = function() return (ns.db and ns.db.vuhdeux and ns.db.vuhdeux.customBuffs) or "" end,
                 set = function(val)
@@ -458,22 +466,22 @@ local VUHDEUX_SETTINGS = {
     {
         key = "defensives_debuffs",
         name = "Defensives & Debuffs",
-        desc = "Prominent defensive cooldown badges (Shield Wall, Ironbark, etc.) and 3-way debuff filtering.",
+        desc = "Defensive cooldown badges and 3-way debuff filtering.",
         options = {
-            { type = "header", name = "Defensives (Center-Left Badge)" },
+            { type = "header", name = "Defensives (Center-Left)" },
             vdToggle("showDefensives", "Show party/raid defensives",
-                "Display personal and external defensives (Shield Wall, Ironbark, Barkskin, Pain Suppression, Blessing of Protection) with spinning cooldown wheels.",
+                "Show personal and external defensives (Shield Wall, Ironbark, Barkskin, etc.).",
                 "vuhdeux defensives shield wall ironbark barkskin pain suppression external"),
-            vdNumber("defIconSize", "Defensive badge size in pixels (16-30)", "Size of the prominent defensive cooldown badge.", "vuhdeux defensive icon size", 16, 30),
+            vdNumber("defIconSize", "Defensive icon size (16-30 px)", "Size of the defensive cooldown badge.", "vuhdeux defensive icon size", 16, 30),
             { type = "header", name = "Debuffs (Top-Right)" },
             mapSelect("debuffMode", "Debuff filter mode",
-                "Turn debuffs off, show only debuffs your character can dispel, or show all debuffs.",
+                "Hide debuffs, show only dispellable debuffs, or show all.",
                 "vuhdeux debuff debuffs off dispellable dispel all magic curse poison disease",
-                DEBUFF_LABELS, DEBUFF_BY_LABEL, { "Off", "Dispellable only", "All debuffs" }),
-            vdNumber("maxDebuffs", "Max debuff icons per unit (1-4)", "Maximum number of debuff icons shown in the top-right corner.", "vuhdeux max debuffs count", 1, 4),
-            vdNumber("debuffIconSize", "Debuff icon size in pixels (12-24)", "Size of each debuff icon square.", "vuhdeux debuff icon size", 12, 24),
-            vdToggle("dispelHighlight", "Highlight frame on dispellable debuff",
-                "Add a dispel-type border glow and subtle health-bar tint whenever a unit has a debuff you can dispel.",
+                DEBUFF_LABELS, DEBUFF_BY_LABEL, { "Off", "Dispellable", "All Debuffs" }),
+            vdNumber("maxDebuffs", "Max debuff icons (1-4)", "Max debuff icons shown in the top-right corner.", "vuhdeux max debuffs count", 1, 4),
+            vdNumber("debuffIconSize", "Debuff icon size (12-24 px)", "Size of each debuff icon square.", "vuhdeux debuff icon size", 12, 24),
+            vdToggle("dispelHighlight", "Highlight dispellable debuffs",
+                "Add a dispel-colored border glow and tint when a unit can be dispelled.",
                 "vuhdeux dispel highlight border glow tint magic curse poison disease"),
         },
     },

@@ -32,61 +32,61 @@ local BLIZZ_FRAMES = {
 }
 
 local PREVIEW_SAMPLE_UNITS = {
-    { name = "Thorin", class = "WARRIOR", role = "TANK", hp = 0.72, mana = 0.40, mark = 6, aggro = true,
+    { name = "Thorin", class = "WARRIOR", role = "TANK", hp = 0.72, mana = 0.40, powerType = 1, mark = 6, aggro = true,
         hots = { { icon = 136081, rem = 11.4, dur = 15, stacks = 1 }, { icon = 134206, rem = 4.2, dur = 7, stacks = 3 } },
         buffs = { { key = "motw", icon = 136078 } },
         defs = { { icon = 132362, rem = 8.0, dur = 12, kind = "personal" }, { icon = 572025, rem = 9.5, dur = 12, kind = "external" } },
         debuffs = {},
     },
-    { name = "Lyra", class = "DRUID", role = "HEALER", hp = 0.96, mana = 0.84,
+    { name = "Lyra", class = "DRUID", role = "HEALER", hp = 0.96, mana = 0.84, powerType = 0,
         hots = { { icon = 136081, rem = 14.0, dur = 15, stacks = 1 } },
         buffs = { { key = "motw", icon = 136078 }, { key = "fortitude", icon = 135987 } },
         defs = {},
         debuffs = {},
     },
-    { name = "Kaelen", class = "MAGE", role = "DAMAGER", hp = 0.54, mana = 0.65,
+    { name = "Kaelen", class = "MAGE", role = "DAMAGER", hp = 0.54, mana = 0.65, powerType = 0,
         hots = { { icon = 136085, rem = 8.5, dur = 12, stacks = 1 } },
         buffs = { { key = "intellect", icon = 135932 } },
         defs = {},
         debuffs = { { icon = 136139, rem = 6.2, dur = 10, dispel = "Curse", dispellable = true } },
     },
-    { name = "Vex", class = "ROGUE", role = "DAMAGER", hp = 0.83, mana = 0.90,
+    { name = "Vex", class = "ROGUE", role = "DAMAGER", hp = 0.83, mana = 0.90, powerType = 3,
         hots = {},
         buffs = { { key = "motw", icon = 136078 } },
         defs = { { icon = 136205, rem = 5.0, dur = 10, kind = "personal" } },
         debuffs = { { icon = 132090, rem = 9.0, dur = 12, dispel = "Bleed", dispellable = false } },
     },
-    { name = "Seraph", class = "PRIEST", role = "HEALER", hp = 0.89, mana = 0.72,
+    { name = "Seraph", class = "PRIEST", role = "HEALER", hp = 0.89, mana = 0.72, powerType = 0,
         hots = { { icon = 135953, rem = 6.8, dur = 15, stacks = 1 } },
         buffs = { { key = "fortitude", icon = 135987 } },
         defs = {},
         debuffs = { { icon = 135812, rem = 4.5, dur = 8, dispel = "Magic", dispellable = true } },
     },
-    { name = "Bram", class = "PALADIN", role = "TANK", hp = 0.64, mana = 0.58, mark = 4,
+    { name = "Bram", class = "PALADIN", role = "TANK", hp = 0.64, mana = 0.58, powerType = 0, mark = 4,
         hots = { { icon = 136081, rem = 3.1, dur = 15, stacks = 1 } },
         buffs = { { key = "kings", icon = 135995 } },
         defs = { { icon = 135896, rem = 6.5, dur = 8, kind = "external" } },
         debuffs = {},
     },
-    { name = "Nyx", class = "WARLOCK", role = "DAMAGER", hp = 0.41, mana = 0.45,
+    { name = "Nyx", class = "WARLOCK", role = "DAMAGER", hp = 0.41, mana = 0.45, powerType = 0,
         hots = {},
         buffs = {},
         defs = {},
         debuffs = { { icon = 136066, rem = 11.0, dur = 15, dispel = "Poison", dispellable = true } },
     },
-    { name = "Toren", class = "SHAMAN", role = "HEALER", hp = 0.91, mana = 0.61,
+    { name = "Toren", class = "SHAMAN", role = "HEALER", hp = 0.91, mana = 0.61, powerType = 0,
         hots = { { icon = 136081, rem = 12.2, dur = 15, stacks = 1 } },
         buffs = { { key = "motw", icon = 136078 } },
         defs = {},
         debuffs = {},
     },
-    { name = "Aela", class = "HUNTER", role = "DAMAGER", hp = 0.78, mana = 0.70, rangeOut = true,
+    { name = "Aela", class = "HUNTER", role = "DAMAGER", hp = 0.78, mana = 0.70, powerType = 0, rangeOut = true,
         hots = {},
         buffs = { { key = "motw", icon = 136078 } },
         defs = {},
         debuffs = {},
     },
-    { name = "Garr", class = "WARRIOR", role = "DAMAGER", hp = 0.0, mana = 0.0, dead = true,
+    { name = "Garr", class = "WARRIOR", role = "DAMAGER", hp = 0.0, mana = 0.0, powerType = 1, dead = true,
         hots = {},
         buffs = {},
         defs = {},
@@ -585,8 +585,8 @@ function Frames:BuildControlBar()
         edgeSize = 1,
         insets = { left = 1, right = 1, top = 1, bottom = 1 },
     })
-    bar:SetBackdropColor(0.05, 0.14, 0.22, 0.96)
-    bar:SetBackdropBorderColor(0.31, 0.76, 0.97, 1)
+    bar:SetBackdropColor(ns.Palette.header[1], ns.Palette.header[2], ns.Palette.header[3], 0.96)
+    bar:SetBackdropBorderColor(ns.Palette.border[1], ns.Palette.border[2], ns.Palette.border[3], 1)
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", function()
@@ -602,10 +602,10 @@ function Frames:BuildControlBar()
 
     local dragHint = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     dragHint:SetPoint("LEFT", bar, "LEFT", 8, 0)
-    dragHint:SetText("|cff4fc3f7VuhDeux (drag to move)|r")
+    dragHint:SetText("|cffffd147VuhDeux|r (drag)")
     bar.dragHint = dragHint
 
-    local lockBtn = ns.CreateSmallButton(bar, 48, 18, "Lock")
+    local lockBtn = ns.CreateSmallButton(bar, 54, 18, "Lock")
     lockBtn:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
     lockBtn:SetScript("OnClick", function()
         Frames:SetUnlocked(false)
@@ -670,8 +670,8 @@ local function buildPreviewUI()
         edgeSize = 1,
         insets = { left = -2, right = -2, top = -2, bottom = -2 },
     })
-    cont:SetBackdropColor(0.02, 0.04, 0.07, 0.35)
-    cont:SetBackdropBorderColor(0.28, 0.72, 0.96, 0.70)
+    cont:SetBackdropColor(0.03, 0.055, 0.11, 0.40)
+    cont:SetBackdropBorderColor(ns.Palette.border[1], ns.Palette.border[2], ns.Palette.border[3], 0.80)
     cont:EnableMouse(true)
     cont:RegisterForDrag("LeftButton")
     cont:SetScript("OnDragStart", function()
@@ -688,11 +688,11 @@ local function buildPreviewUI()
     -- Draggable top bar above the preview grid
     local bar = CreateFrame("Frame", nil, cont, "BackdropTemplate")
     bar:SetPoint("BOTTOMLEFT", cont, "TOPLEFT", 0, 4)
-    bar:SetSize(384, 26)
+    bar:SetSize(392, 26)
     bar:SetFrameStrata("FULLSCREEN")
     bar:SetBackdrop(ns.Backdrop.panel)
-    bar:SetBackdropColor(0.05, 0.08, 0.13, 0.96)
-    bar:SetBackdropBorderColor(0.28, 0.72, 0.96, 1)
+    bar:SetBackdropColor(ns.Palette.header[1], ns.Palette.header[2], ns.Palette.header[3], 0.97)
+    bar:SetBackdropBorderColor(ns.Palette.border[1], ns.Palette.border[2], ns.Palette.border[3], 1)
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", function()
@@ -707,14 +707,14 @@ local function buildPreviewUI()
 
     local title = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     title:SetPoint("LEFT", bar, "LEFT", 8, 0)
-    title:SetText("|cff4fc3f7VuhDeux Preview|r (drag)")
+    title:SetText("|cffffd147VuhDeux|r (drag)")
     Frames.previewTitle = title
 
-    local lockBtn = ns.CreateSmallButton(bar, 48, 20, "Done")
+    local lockBtn = ns.CreateSmallButton(bar, 54, 20, "Done")
     lockBtn:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
     lockBtn:SetScript("OnClick", function() Frames:SetPreview(false) end)
 
-    local resetBtn = ns.CreateSmallButton(bar, 48, 20, "Reset")
+    local resetBtn = ns.CreateSmallButton(bar, 54, 20, "Reset")
     resetBtn:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
     resetBtn:SetScript("OnClick", function() Frames:ResetPosition() end)
 
@@ -722,7 +722,7 @@ local function buildPreviewUI()
     local prevBtn = resetBtn
     Frames.previewSizeButtons = {}
     for _, count in ipairs(sizes) do
-        local b = ns.CreateSmallButton(bar, 28, 20, tostring(count))
+        local b = ns.CreateSmallButton(bar, 32, 20, tostring(count))
         b:SetPoint("RIGHT", prevBtn, "LEFT", -3, 0)
         b:SetScript("OnClick", function() Frames:SetPreview(true, count) end)
         Frames.previewSizeButtons[count] = b
@@ -784,23 +784,21 @@ local function renderPreviewCell(cell, sample, idx, c, now)
     end
 
     -- Power bar
-    local pMode = c.powerBarMode or "healers"
-    local showPower = (pMode == "all") or (pMode == "healers" and sample.role == "HEALER")
+    local pMode = c.powerBarMode or "mana"
+    local samplePowerType = sample.powerType or 0
+    local showPower = (pMode == "all")
+        or (pMode == "mana" and samplePowerType == 0)
+        or (pMode == "healers" and sample.role == "HEALER")
     if showPower then
+        local colorType = (pMode == "all") and samplePowerType or 0
         cell.powerBar:SetMinMaxValues(0, 100)
         cell.powerBar:SetValue(math.floor((sample.mana or 0.7) * 100))
-        cell.powerBar:Show()
-    else
-        cell.powerBar:Hide()
+        UnitFrame:ApplyPowerColor(cell.powerBar, colorType)
     end
+    UnitFrame:SetPowerBarVisible(cell, showPower, c)
 
-    -- Role & mark
-    if c.showRoleIcon ~= false and (sample.role == "TANK" or sample.role == "HEALER") then
-        cell.roleText:SetText(sample.role == "TANK" and "|cff64b5f6T|r" or "|cff66bb6aH|r")
-        cell.roleText:Show()
-    else
-        cell.roleText:Hide()
-    end
+    -- Role icon & mark
+    UnitFrame:ApplyRoleIcon(cell, sample.role, c)
     cell.raidMark:Hide()
 
     -- Alpha (out of range sample)
@@ -1145,7 +1143,8 @@ local function dispatchUnitEvent(event, unit)
         if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH"
             or event == "UNIT_HEAL_PREDICTION" or event == "UNIT_ABSORB_AMOUNT_CHANGED" then
             UnitFrame:UpdateHealth(btn, safeUnit, c)
-        elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
+        elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT"
+            or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
             UnitFrame:UpdatePower(btn, safeUnit, c)
         elseif event == "UNIT_AURA" then
             UnitFrame:UpdateAuras(btn, safeUnit, combat, c)
@@ -1226,6 +1225,16 @@ local function onEvent(_, event, arg1, _, arg3)
             end
         end
         return
+    elseif event == "PLAYER_ROLES_ASSIGNED" then
+        local c = cfg()
+        for i = 1, #Frames.liveButtons do
+            local btn = Frames.liveButtons[i]
+            if btn and btn._unit then
+                UnitFrame:UpdateIdentity(btn, btn._unit, c)
+                UnitFrame:UpdatePower(btn, btn._unit, c)
+            end
+        end
+        return
     elseif event == "RAID_TARGET_UPDATE" then
         local c = cfg()
         for i = 1, #Frames.liveButtons do
@@ -1242,13 +1251,13 @@ end
 
 local EVENTS = {
     "UNIT_HEALTH", "UNIT_MAXHEALTH",
-    "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+    "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
     "UNIT_AURA",
     "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED",
     "UNIT_CONNECTION", "UNIT_NAME_UPDATE", "UNIT_FLAGS",
     "UNIT_THREAT_SITUATION_UPDATE",
     "UNIT_SPELLCAST_SUCCEEDED",
-    "PLAYER_TARGET_CHANGED", "RAID_TARGET_UPDATE",
+    "PLAYER_TARGET_CHANGED", "RAID_TARGET_UPDATE", "PLAYER_ROLES_ASSIGNED",
     "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",

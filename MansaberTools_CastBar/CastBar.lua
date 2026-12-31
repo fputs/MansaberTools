@@ -234,7 +234,7 @@ local function updatePreviewHint()
     local spec = PREVIEW_SPECS[CastBar.preview.mode] or PREVIEW_SPECS.cast
     local step = CastBar.preview.coarse and "10px" or "1px"
     CastBar.previewOverlay.hint:SetText(string.format(
-        "|cff4fc3f7%s|r · Drag or D-Pad (%s) · A:Cycle · LB/RB:Step · X:EditMode · B:Lock",
+        "|cffffd147%s|r · Drag or D-Pad (%s) · A:Cycle · LB/RB:Step · X:EditMode · B:Lock",
         spec.label, step
     ))
 end
@@ -315,7 +315,7 @@ function CastBar:EnsureFrame()
 
     local barBg = bar:CreateTexture(nil, "BACKGROUND")
     barBg:SetAllPoints(bar)
-    barBg:SetColorTexture(0.06, 0.08, 0.11, 0.90)
+    barBg:SetColorTexture(0.04, 0.07, 0.13, 0.92)
     bar.bg = barBg
 
     -- Red lag safezone overlay

@@ -334,19 +334,19 @@ local IGNORE_SETTINGS = {
     {
         key = "filtering",
         name = "Sync & Filtering",
-        desc = "Native ignore synchronization, filtered chat channels and safety bypasses.",
+        desc = "Native ignore sync, filtered chat channels and safety bypasses.",
         options = {
             {
                 type = "button",
                 name = "Ignore Manager",
-                desc = "Open the full manager for Players, Guilds, Spam Filters, Recruit Scanner and Trade Simulator.",
+                desc = "Manage Players, Guilds, Spam Filters and Recruit Scanner.",
                 label = "Open Manager",
                 keywords = "players guilds spam scanner manager",
                 onClick = function() ns.Management:Show() end,
             },
             { type = "header", name = "Native Sync & Channels" },
-            settingToggle("syncNativeIgnores", "Sync manual player ignores to native 50-slot list",
-                "Push manual player ignores into Blizzard's 50-slot native list.", "native sync 50 slot", function(val)
+            settingToggle("syncNativeIgnores", "Sync manual ignores to native 50-slot list",
+                "Push manual player ignores into Blizzard's 50-slot list.", "native sync 50 slot", function(val)
                     ns.IgnoreDB:ResetNative()
                     if val then ns.IgnoreDB:SyncWithNative() end
                 end),
@@ -365,15 +365,15 @@ local IGNORE_SETTINGS = {
     {
         key = "safeguards",
         name = "Safeguards & Alerts",
-        desc = "Automatic invite/duel declines, group warnings and recruitment alerts.",
+        desc = "Auto-decline invites and duels, roster warnings and chat notices.",
         options = {
             settingToggle("autoDeclineGuildInvites", "Auto-decline guild invites from ignored guilds", nil, "decline guild invite"),
             settingToggle("autoDeclinePartyInvites", "Auto-decline party invites from ignored players", nil, "decline party invite"),
             settingToggle("autoDeclineDuels", "Auto-decline duels from ignored players", nil, "decline duel"),
-            settingToggle("warnGroupRoster", "Warn when grouping with an ignored player or guild", nil, "warn group roster"),
+            settingToggle("warnGroupRoster", "Warn when grouping with ignored player or guild", nil, "warn group roster"),
             settingToggle("announceAutoGuildIgnore", "Print notice when a guild is auto-ignored", nil, "announce guild auto"),
             settingToggle("announceBlocks", "Print notice on every blocked chat message", nil, "announce block chat"),
-            settingToggle("debugMode", "Ignore debug logging mode", nil, "debug ignore log"),
+            settingToggle("debugMode", "Ignore debug logging", nil, "debug ignore log"),
         },
     },
 }

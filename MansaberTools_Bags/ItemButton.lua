@@ -94,7 +94,7 @@ local function styleButton(b)
     local bg = b:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(b)
     bg:SetTexture("Interface\\Buttons\\WHITE8x8")
-    bg:SetVertexColor(0.08, 0.10, 0.14, 0.90)
+    bg:SetVertexColor(0.06, 0.10, 0.19, 0.92)
     b._bg = bg
 
     local icon = rawget(b, "icon") or rawget(b, "Icon") or templateChild(b, "IconTexture") or templateChild(b, "Icon")
@@ -139,7 +139,7 @@ local function styleButton(b)
     local hl = b:CreateTexture(nil, "OVERLAY")
     hl:SetAllPoints(b)
     hl:SetTexture("Interface\\Buttons\\WHITE8x8")
-    hl:SetVertexColor(0.31, 0.76, 0.97, 0.25)
+    hl:SetVertexColor(0.38, 0.70, 0.98, 0.28)
     hl:Hide()
     b._bagHighlight = hl
 
@@ -289,14 +289,14 @@ function IB:Update(btn, entry, cfg, opts)
         btn._icon:Hide()
         btn._count:SetText(entry.freeCount and entry.freeCount > 1 and tostring(entry.freeCount) or "")
         setBorders(btn, false)
-        btn._bg:SetVertexColor(0.06, 0.08, 0.11, 0.75)
+        btn._bg:SetVertexColor(0.045, 0.075, 0.145, 0.78)
         btn._dim:SetShown(opts.dim == true)
         btn._bagHighlight:SetShown(opts.highlight == true)
         self:UpdateLock(btn, false)
         return
     end
 
-    btn._bg:SetVertexColor(0.09, 0.11, 0.15, 0.95)
+    btn._bg:SetVertexColor(0.07, 0.11, 0.20, 0.95)
     if entry.icon then
         if SetItemButtonTexture and not btn._ownIcon then
             pcall(SetItemButtonTexture, btn, entry.icon)

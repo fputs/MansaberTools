@@ -256,4 +256,43 @@ do
     assert(#H.errors == 0, H.errors[1])
 end
 
+-- 7. Alliance theme chrome and concise button labels across all panels
+do
+    local n = H.load()
+    assert(n.Media and n.Media.crest and n.Media.corner and n.Media.topTrim)
+    n.SettingsUI:Show()
+    assert(n.SettingsUI.frame._chrome and n.SettingsUI.frame._chrome.crest)
+    assert(n.SettingsUI.frame._chrome.corners.tl and n.SettingsUI.frame._chrome.corners.br)
+    assert(n.SettingsUI.frame._chrome.topTrim and n.SettingsUI.frame._chrome.bottomTrim)
+
+    n.Management:Show()
+    assert(n.Management.frame._chrome and n.Management.frame._chrome.crest)
+    n.LFGUI:Show()
+    assert(n.LFGUI.frame._chrome and n.LFGUI.frame._chrome.crest)
+    n.Controller:Show()
+    assert(n.Controller.frame._chrome and n.Controller.frame._chrome.crest)
+    n.Bags.Container:Show()
+    assert(n.Bags.Container.frame._chrome and n.Bags.Container.frame._chrome.crest)
+
+    -- Verify every Shared Settings select choice and action button fits comfortably
+    for _, spec in ipairs(n.GetModules()) do
+        for _, cat in ipairs(spec.settings or {}) do
+            for _, opt in ipairs(cat.options or {}) do
+                if opt.type == "select" then
+                    for _, choice in ipairs(opt.choices or {}) do
+                        assert(#choice <= 20, "Select choice too wide for button: " .. tostring(choice))
+                    end
+                elseif opt.type == "button" then
+                    local lbl = opt.label or opt.name or ""
+                    assert(#lbl <= 18, "Button label too wide: " .. tostring(lbl))
+                end
+            end
+        end
+    end
+    for _, m in ipairs(n.Manifest:All()) do
+        assert(#(m.blurb or "") <= 82, "Manifest blurb too verbose: " .. tostring(m.key))
+    end
+    assert(#H.errors == 0, H.errors[1])
+end
+
 print("Modular suite, standalone addons, Core purity, and Shared Settings passed")

@@ -90,10 +90,10 @@ local function buildSuiteOverview(parent, width)
             row.desc:SetJustifyH("LEFT")
             row.desc:SetWordWrap(false)
 
-            row.cfgBtn = ns.CreateSmallButton(row, 68, 22, "Settings")
+            row.cfgBtn = ns.CreateSmallButton(row, 74, 22, "Settings")
             row.cfgBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
 
-            row.openBtn = ns.CreateSmallButton(row, 66, 22, "Open")
+            row.openBtn = ns.CreateSmallButton(row, 62, 22, "Open")
             ov.rows[idx] = row
         end
 
@@ -141,7 +141,7 @@ local function buildSuiteOverview(parent, width)
 
         if loaded and spec.open then
             row.openBtn:ClearAllPoints()
-            row.openBtn:SetPoint("RIGHT", row, "RIGHT", hasSettings and -82 or -8, 0)
+            row.openBtn:SetPoint("RIGHT", row, "RIGHT", hasSettings and -88 or -8, 0)
             row.openBtn:SetEnabled(ns.Enabled(key))
             row.openBtn:SetScript("OnClick", function()
                 spec.open()
@@ -168,7 +168,7 @@ local CORE_SCHEMA = {
     {
         key = "suite",
         name = "Suite & Addons",
-        desc = "Control every loaded Mansaber Tools addon, see disabled or uninstalled modules, and open component windows.",
+        desc = "Enable or pause Mansaber Tools modules and open their windows.",
         options = {
             { type = "custom", build = buildSuiteOverview },
         },
@@ -176,14 +176,14 @@ local CORE_SCHEMA = {
     {
         key = "general",
         name = "General",
-        desc = "Shared suite launcher, unit tooltip integration and Steam Controller shortcuts.",
+        desc = "Minimap launcher, Druid form mana bar, tooltips and controller setup.",
         options = {
             { type = "header", name = "Minimap Button" },
             {
                 type = "toggle",
                 key = "minimap.show",
                 name = "Show minimap button",
-                desc = "Display the Mansaber Tools icon on the minimap rim (left-click opens Settings, drag to move).",
+                desc = "Display the crest button on the minimap rim (drag to move).",
                 keywords = "minimap button icon launcher hide show",
                 get = function() return not (ns.db and ns.db.ui.minimap and ns.db.ui.minimap.hide) end,
                 set = function(val)
@@ -193,7 +193,7 @@ local CORE_SCHEMA = {
             {
                 type = "button",
                 name = "Reset minimap position",
-                desc = "Move the minimap button back to its default lower-left angle.",
+                desc = "Return the minimap button to the lower-left rim.",
                 label = "Reset",
                 keywords = "minimap position angle reset",
                 onClick = function()
@@ -204,8 +204,8 @@ local CORE_SCHEMA = {
             {
                 type = "toggle",
                 key = "core.druidManaBar",
-                name = "Show Druid mana bar in forms",
-                desc = "Attach a native-styled mana bar below the Player Frame power bar while shapeshifted into Bear or Cat form (Druids only).",
+                name = "Druid mana bar in forms",
+                desc = "Show a mana bar under the Player Frame in Bear or Cat form (Druids only).",
                 keywords = "druid mana bar power shapeshift bear cat form player frame",
                 get = function() return ns.DruidManaBarEnabled() end,
                 set = function(val) ns.SetDruidManaBarEnabled(val) end,
@@ -214,8 +214,8 @@ local CORE_SCHEMA = {
             {
                 type = "toggle",
                 key = "core.showTooltips",
-                name = "Show Mansaber Tools info in unit tooltips",
-                desc = "Annotate player tooltips with saved contact and ignore status from loaded addons.",
+                name = "Show info in unit tooltips",
+                desc = "Add saved contact and ignore notes to player tooltips.",
                 keywords = "tooltip unit hover contact ignore",
                 get = function() return ns.ShowTooltipsEnabled() end,
                 set = function(val) ns.SetShowTooltips(val) end,
@@ -223,7 +223,7 @@ local CORE_SCHEMA = {
             {
                 type = "button",
                 name = "Steam Controller & key bindings",
-                desc = "Open the setup card to review or assign free keyboard and controller shortcuts.",
+                desc = "Review or apply free keyboard and controller shortcuts.",
                 label = "Controller",
                 keywords = "controller steam gamepad bindings keys",
                 onClick = function()
@@ -235,7 +235,7 @@ local CORE_SCHEMA = {
     {
         key = "cache",
         name = "Observations & Cache",
-        desc = "Shared player guild, class, level and zone cache used across all loaded modules.",
+        desc = "Shared player guild, class, level and zone cache across modules.",
         options = {
             {
                 type = "text",
@@ -251,7 +251,7 @@ local CORE_SCHEMA = {
                 type = "number",
                 key = "cache.zoneTTL",
                 name = "Zone freshness (seconds)",
-                desc = "How long a player's observed zone stays fresh before a new /who is suggested (default 180).",
+                desc = "Seconds before a zone sighting suggests a fresh /who (default 180).",
                 keywords = "ttl zone freshness location",
                 min = 10, max = 86400,
                 get = function() return ns.Cache.GetZoneFreshTTL() end,
@@ -261,7 +261,7 @@ local CORE_SCHEMA = {
                 type = "number",
                 key = "cache.guildTTL",
                 name = "Guild freshness (seconds)",
-                desc = "How long a player's observed guild stays fresh for applicant screening (default 86400).",
+                desc = "Seconds a guild sighting stays fresh for screening (default 86400).",
                 keywords = "ttl guild freshness",
                 min = 60, max = 2592000,
                 get = function() return ns.Cache.GetGuildFreshTTL() end,
@@ -271,7 +271,7 @@ local CORE_SCHEMA = {
                 type = "number",
                 key = "cache.retentionDays",
                 name = "Observation retention (days)",
-                desc = "Days to retain cached guild and player sightings before expiring (default 30).",
+                desc = "Days to retain cached sightings before expiring (default 30).",
                 keywords = "ttl retention days expire cache",
                 min = 1, max = 365,
                 get = function() return math.max(1, math.floor(ns.Cache.GetRetentionTTL() / 86400 + 0.5)) end,
@@ -281,7 +281,7 @@ local CORE_SCHEMA = {
                 type = "number",
                 key = "cache.maxEntries",
                 name = "Maximum cached players",
-                desc = "Evicts the oldest 10% when exceeded; pins, notes and ignores are never evicted (default 5000).",
+                desc = "Prunes oldest 10% when exceeded; pins, notes and ignores stay (default 5000).",
                 keywords = "cache limit max entries prune",
                 min = 100, max = 50000,
                 get = function() return ns.Cache.GetMaxEntries() end,
@@ -484,19 +484,23 @@ function UI:EnsureFrame()
     header:SetPoint("TOPRIGHT", -6, -6)
     header:SetHeight(HEADER_H)
     header:SetBackdrop(ns.Backdrop.flat)
-    header:SetBackdropColor(0.035, 0.05, 0.075, 0.96)
+    header:SetBackdropColor(ns.Palette.header[1], ns.Palette.header[2], ns.Palette.header[3], ns.Palette.header[4])
     self.header = header
 
+    local hdrRule = ns.CreateDivider(header, 0.80)
+    hdrRule:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
+    hdrRule:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+
     local icon = header:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Spyglass_03")
-    icon:SetSize(28, 28)
+    icon:SetTexture(ns.Media and ns.Media.crest or "Interface\\Icons\\INV_Misc_Spyglass_03")
+    icon:SetSize(30, 30)
     icon:SetPoint("LEFT", header, "LEFT", 12, 0)
 
     local title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-    title:SetText("|cff4fc3f7Mansaber Tools|r")
+    title:SetText("|cffffd147Mansaber Tools|r")
 
-    local pickerBtn = ns.CreateSmallButton(header, 166, 24, "Core")
+    local pickerBtn = ns.CreateSmallButton(header, 152, 24, "Core")
     pickerBtn:SetPoint("LEFT", title, "RIGHT", 16, 0)
     pickerBtn:SetScript("OnClick", function()
         if UI.pickerMenu:IsShown() then
@@ -550,6 +554,12 @@ function UI:EnsureFrame()
     rail:SetBackdropColor(ns.Palette.rail[1], ns.Palette.rail[2], ns.Palette.rail[3], ns.Palette.rail[4])
     self.rail = rail
 
+    local railEdge = rail:CreateTexture(nil, "ARTWORK")
+    railEdge:SetColorTexture(ns.Palette.divider[1], ns.Palette.divider[2], ns.Palette.divider[3], 0.45)
+    railEdge:SetWidth(1)
+    railEdge:SetPoint("TOPRIGHT", rail, "TOPRIGHT", 0, 0)
+    railEdge:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", 0, 0)
+
     local railTitle = rail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     railTitle:SetPoint("TOPLEFT", 12, -10)
     self.railTitle = railTitle
@@ -594,7 +604,7 @@ function UI:EnsureFrame()
     self.popupCatcher = popupCatcher
 
     -- Module Picker Dropdown Popup
-    local pickerMenu = ns.CreatePanelBox(f, { 0.05, 0.065, 0.095, 0.99 }, ns.Palette.border)
+    local pickerMenu = ns.CreatePanelBox(f, ns.Palette.popup, ns.Palette.border)
     pickerMenu:SetFrameStrata("TOOLTIP")
     pickerMenu:SetFrameLevel(10)
     pickerMenu:SetPoint("TOPLEFT", pickerBtn, "BOTTOMLEFT", 0, -2)
@@ -603,7 +613,7 @@ function UI:EnsureFrame()
     self.pickerMenu = pickerMenu
 
     -- Search Results Popup
-    local searchMenu = ns.CreatePanelBox(f, { 0.05, 0.065, 0.095, 0.99 }, ns.Palette.border)
+    local searchMenu = ns.CreatePanelBox(f, ns.Palette.popup, ns.Palette.border)
     searchMenu:SetFrameStrata("TOOLTIP")
     searchMenu:SetFrameLevel(10)
     searchMenu:SetPoint("TOPLEFT", searchBox, "BOTTOMLEFT", -4, -2)
@@ -636,7 +646,7 @@ function UI:ShowModulePicker()
         if item.key == self.currentModule then
             btn:SetBackdropColor(ns.Palette.rowActive[1], ns.Palette.rowActive[2], ns.Palette.rowActive[3], ns.Palette.rowActive[4])
         else
-            btn:SetBackdropColor(0.08, 0.10, 0.14, 0.6)
+            btn:SetBackdropColor(ns.Palette.rowOdd[1], ns.Palette.rowOdd[2], ns.Palette.rowOdd[3], 0.72)
         end
         btn.left:SetFontObject(item.selectable and "GameFontHighlightSmall" or "GameFontDisableSmall")
         btn.left:SetText(item.name)
@@ -687,7 +697,7 @@ function UI:UpdateSearch(text)
             btn = CreateFrame("Button", nil, self.searchMenu, "BackdropTemplate")
             btn:SetSize(328, 34)
             btn:SetBackdrop(ns.Backdrop.flat)
-            btn:SetBackdropColor(0.08, 0.10, 0.14, 0.8)
+            btn:SetBackdropColor(ns.Palette.rowOdd[1], ns.Palette.rowOdd[2], ns.Palette.rowOdd[3], 0.85)
             btn.name = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             btn.name:SetPoint("TOPLEFT", 8, -4)
             btn.path = btn:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -722,7 +732,7 @@ function UI:UpdateSearch(text)
 end
 
 function UI:BuildRail(info)
-    self.railTitle:SetText(string.upper(info.name or info.id or "CORE"))
+    self.railTitle:SetText("|cffffd147" .. string.upper(info.name or info.id or "CORE") .. "|r")
     local cats = info.settings or {}
     local y = -32
     for i, cat in ipairs(cats) do
@@ -731,8 +741,16 @@ function UI:BuildRail(info)
             btn = CreateFrame("Button", nil, self.rail, "BackdropTemplate")
             btn:SetSize(RAIL_W - 16, 28)
             btn:SetBackdrop(ns.Backdrop.flat)
+            btn.accent = btn:CreateTexture(nil, "OVERLAY")
+            btn.accent:SetColorTexture(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
+            btn.accent:SetWidth(3)
+            btn.accent:SetPoint("TOPLEFT", 0, 0)
+            btn.accent:SetPoint("BOTTOMLEFT", 0, 0)
             btn.lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             btn.lbl:SetPoint("LEFT", 10, 0)
+            btn.lbl:SetPoint("RIGHT", -6, 0)
+            btn.lbl:SetJustifyH("LEFT")
+            btn.lbl:SetWordWrap(false)
             self._railPool[i] = btn
         end
 
@@ -742,8 +760,9 @@ function UI:BuildRail(info)
         if active then
             btn:SetBackdropColor(ns.Palette.rowActive[1], ns.Palette.rowActive[2], ns.Palette.rowActive[3], ns.Palette.rowActive[4])
         else
-            btn:SetBackdropColor(0.08, 0.10, 0.14, 0.45)
+            btn:SetBackdropColor(ns.Palette.rowOdd[1], ns.Palette.rowOdd[2], ns.Palette.rowOdd[3], 0.55)
         end
+        btn.accent:SetShown(active)
         btn.lbl:SetFontObject(active and "GameFontHighlight" or "GameFontNormalSmall")
         btn.lbl:SetText(cat.name or cat.key)
         btn:SetScript("OnClick", function()
@@ -763,7 +782,10 @@ local function createPooledRow(parent, kind)
     if kind == "header" then
         local row = CreateFrame("Frame", nil, parent)
         row.lbl = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        row.lbl:SetPoint("BOTTOMLEFT", 0, 4)
+        row.lbl:SetPoint("BOTTOMLEFT", 0, 5)
+        row.rule = ns.CreateDivider(row, 0.55)
+        row.rule:SetPoint("BOTTOMLEFT", 0, 1)
+        row.rule:SetPoint("BOTTOMRIGHT", 0, 1)
         return row
     end
 
@@ -778,23 +800,25 @@ local function createPooledRow(parent, kind)
     end
 
     row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.title:SetJustifyH("LEFT")
+    row.title:SetWordWrap(false)
     row.desc = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.desc:SetJustifyH("LEFT")
-    row.desc:SetWordWrap(false)
+    row.desc:SetWordWrap(true)
 
     if kind == "toggle" then
         row.cb = ns.CreateCheckbox(row, "")
         row.cb:SetPoint("LEFT", 8, 0)
     elseif kind == "select" then
-        row.btn = ns.CreateSmallButton(row, 130, 22, "")
+        row.btn = ns.CreateSmallButton(row, 154, 22, "")
         row.btn:SetPoint("RIGHT", -8, 0)
     elseif kind == "number" or kind == "input" then
         row.apply = ns.CreateSmallButton(row, 58, 22, "Apply")
         row.apply:SetPoint("RIGHT", -8, 0)
-        row.box = ns.CreateInput(row, kind == "number" and 76 or 180, 22)
+        row.box = ns.CreateInput(row, kind == "number" and 72 or 168, 22)
         row.box:SetPoint("RIGHT", row.apply, "LEFT", -6, 0)
     elseif kind == "button" then
-        row.btn = ns.CreateSmallButton(row, 120, 22, "")
+        row.btn = ns.CreateSmallButton(row, 126, 22, "")
         row.btn:SetPoint("RIGHT", -8, 0)
     end
 
@@ -831,14 +855,14 @@ function UI:BuildRow(opt, y, width, stripeIndex)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", ROW_PAD, y)
         row:SetSize(width, 26)
-        row.lbl:SetText("|cff4fc3f7" .. tostring(opt.name or "") .. "|r")
+        row.lbl:SetText("|cffffd147" .. tostring(opt.name or "") .. "|r")
         row:Show()
         return y - 30
     end
 
     local kind = self._rowPools[opt.type] and opt.type or "text"
     local hasDesc = opt.desc and opt.desc ~= ""
-    local rowH = hasDesc and 46 or 30
+    local rowH = hasDesc and 48 or 30
     local row = self:AcquireRow(kind)
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", ROW_PAD, y)
@@ -854,15 +878,24 @@ function UI:BuildRow(opt, y, width, stripeIndex)
     end
 
     local leftOffset = (kind == "toggle") and 36 or 10
+    local rightReserve = (kind == "toggle") and 12
+        or (kind == "select") and 172
+        or (kind == "button") and 144
+        or (kind == "number") and 152
+        or (kind == "input") and 248
+        or 16
+    local textW = math.max(140, width - leftOffset - rightReserve)
+
     row.title:SetFontObject(disabled and "GameFontDisableSmall" or "GameFontHighlightSmall")
     row.title:ClearAllPoints()
     row.title:SetPoint("TOPLEFT", leftOffset, hasDesc and -7 or -9)
+    row.title:SetWidth(textW)
     row.title:SetText(opt.name or "")
 
     if hasDesc then
         row.desc:ClearAllPoints()
-        row.desc:SetPoint("TOPLEFT", leftOffset, -24)
-        row.desc:SetWidth(width - leftOffset - 170)
+        row.desc:SetPoint("TOPLEFT", leftOffset, -23)
+        row.desc:SetWidth(textW)
         row.desc:SetText(opt.desc)
         row.desc:Show()
     else
@@ -959,10 +992,11 @@ function UI:Refresh()
     end
 
     self.pickerBtn:SetText(info.name or info.id)
-    if self.currentModule == "core" then
-        self.verText:SetText("Core v" .. tostring(ns.version))
+    local modVer = info.version or ns.version
+    if self.currentModule == "core" or modVer == ns.version then
+        self.verText:SetText("|cff8fa6c9v" .. tostring(ns.version) .. "|r")
     else
-        self.verText:SetText("Core v" .. tostring(ns.version) .. " · " .. tostring(info.name) .. " v" .. tostring(info.version or ns.version))
+        self.verText:SetText("|cff8fa6c9v" .. tostring(ns.version) .. " · " .. tostring(info.name) .. " v" .. tostring(modVer) .. "|r")
     end
 
     self:BuildRail(info)
@@ -979,7 +1013,7 @@ function UI:Refresh()
     wipe(self._optionControls)
 
     if category then
-        self.paneTitle:SetText(category.name or category.key)
+        self.paneTitle:SetText("|cffffd147" .. tostring(category.name or category.key) .. "|r")
         self.paneDesc:SetText(category.desc or "")
         local width = WINDOW_W - RAIL_W - 64
         local y = -4

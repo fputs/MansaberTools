@@ -60,10 +60,7 @@ local function label(parent, text, x, y, width, font)
 end
 
 local function styleTab(btn, active)
-    local fs = btn:GetFontString()
-    if fs then
-        if active then fs:SetTextColor(1, 0.85, 0.25) else fs:SetTextColor(0.82, 0.85, 0.90) end
-    end
+    ns.SetButtonActive(btn, active)
 end
 
 function UI:IsOpen()
@@ -248,7 +245,7 @@ end
 
 function UI:ShowNoteDialog(targetName)
     if not self.noteDialog then
-        local d = ns.CreateWindow("MansaberToolsLFGNoteDialog", 340, 114, { strata = "FULLSCREEN_DIALOG" })
+        local d = ns.CreateWindow("MansaberToolsLFGNoteDialog", 340, 114, { strata = "FULLSCREEN_DIALOG", chrome = "compact" })
         d:SetPoint("CENTER")
         ns.Controller:TrackWindow(d)
         d.title = label(d, "", 14, 12, 300, "GameFontNormal")
@@ -332,9 +329,10 @@ function UI:OpenActionMenu(entries, anchorFrame)
 
         local m = CreateFrame("Frame", "MansaberToolsLFGContextMenu", catcher, "BackdropTemplate")
         m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetBackdrop(ns.Backdrop.panel)
-        m:SetBackdropColor(0.08, 0.09, 0.13, 0.98)
-        m:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.95)
+        m:SetBackdrop(ns.Backdrop.window)
+        m:SetBackdropColor(ns.Palette.popup[1], ns.Palette.popup[2], ns.Palette.popup[3], ns.Palette.popup[4])
+        m:SetBackdropBorderColor(ns.Palette.border[1], ns.Palette.border[2], ns.Palette.border[3], ns.Palette.border[4])
+        ns.DecorateWindow(m, { chrome = "compact", cornerSize = 26 })
         m:EnableMouse(true)
         m:SetClampedToScreen(true)
         m.items = {}
@@ -369,7 +367,7 @@ function UI:OpenActionMenu(entries, anchorFrame)
         if e.header then
             item:Disable()
             item:SetBackdropColor(0, 0, 0, 0)
-            item.text:SetText("|cff4fc3f7" .. e.header .. "|r")
+            item.text:SetText("|cffffd147" .. e.header .. "|r")
             item:SetScript("OnEnter", nil)
             item:SetScript("OnLeave", nil)
             item:SetScript("OnClick", nil)
@@ -741,14 +739,16 @@ function UI:RefreshContacts(tick)
             row.listing:SetText(ns.Listings and ns.Listings:Summary(item.name) or "")
             if item == r then
                 self.contactFocusRow = row
-                row:SetBackdropColor(0.1, 0.36, 0.55, 0.9)
+                row:SetBackdropColor(ns.Palette.rowActive[1], ns.Palette.rowActive[2], ns.Palette.rowActive[3], ns.Palette.rowActive[4])
             else
-                row:SetBackdropColor(0.15, 0.19, 0.25, i % 2 == 0 and 0.55 or 0.32)
+                local bg = (i % 2 == 0) and ns.Palette.rowEven or ns.Palette.rowOdd
+                row:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
             end
         end
     end
 
-    self.cPrefBtn:SetText(self.contactFilters.preferred and "Preferred: On" or "Preferred")
+    self.cPrefBtn:SetText(self.contactFilters.preferred and "Pref: On" or "Preferred")
+    ns.SetButtonActive(self.cPrefBtn, self.contactFilters.preferred == true)
     local lm = self.contactFilters.listed or "All"
     self.cListedBtn:SetText(lm == "All" and "Listed: All" or ("Listed: " .. lm))
     self.cRoleBtn:SetText("Role: " .. (self.contactFilters.role or "Any"))
@@ -837,11 +837,11 @@ function UI:UpdateBottomBar()
         self.actionBtn:SetEnabled(sel ~= nil)
     end
     if self:IsMenuOpen() then
-        self.bottomStatus:SetText("|cff4fc3f7D-Pad|r Move  ·  |cff4fc3f7A|r Select  ·  |cff4fc3f7B|r Back")
+        self.bottomStatus:SetText("|cffffd147D-Pad|r Move  ·  |cffffd147A|r Select  ·  |cffffd147B|r Back")
     elseif gamepadNavEnabled() then
-        self.bottomStatus:SetText("|cff4fc3f7D-Pad|r Nav  ·  |cff4fc3f7LB/RB|r Tabs  ·  |cff4fc3f7A|r Details  ·  |cff4fc3f7X|r Who  ·  |cff4fc3f7Y|r Actions  ·  |cff4fc3f7B|r Back   |cff888888(" .. tostring(queue.lastStatus or "Idle") .. ")|r")
+        self.bottomStatus:SetText("|cffffd147D-Pad|r Nav  ·  |cffffd147LB/RB|r Tabs  ·  |cffffd147A|r Details  ·  |cffffd147X|r Who  ·  |cffffd147Y|r Actions  ·  |cffffd147B|r Back   |cff8fa6c9(" .. tostring(queue.lastStatus or "Idle") .. ")|r")
     else
-        local selLabel = sel and ("|cff4fc3f7" .. (sel.displayName or sel.name) .. "|r") or "No selection"
+        local selLabel = sel and ("|cffffd147" .. (sel.displayName or sel.name) .. "|r") or "No selection"
         self.bottomStatus:SetText(selLabel .. "   ·   " .. tostring(queue.lastStatus or "Idle"))
     end
 end
@@ -1056,31 +1056,35 @@ function UI:Build()
     f:SetPoint((pos and pos.point) or "CENTER", UIParent, (pos and pos.relativePoint) or "CENTER", (pos and pos.x) or 0, (pos and pos.y) or 0)
 
     -- Header bar
-    label(f, "|cff4fc3f7Mansaber Tools|r · LFG", 14, 12, 190, "GameFontNormalLarge")
+    label(f, "|cffffd147Mansaber Tools|r |cff8fa6c9· LFG|r", 14, 12, 190, "GameFontNormalLarge")
     self.statusLine = label(f, "", 206, 15, 390, "GameFontHighlightSmall")
 
     local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     closeBtn:SetPoint("TOPRIGHT", -4, -4)
     closeBtn:SetScript("OnClick", function() self:Hide() end)
 
-    local settingsBtn = ns.CreateSmallButton(f, 66, 22, "Settings")
+    local settingsBtn = ns.CreateSmallButton(f, 74, 22, "Settings")
     settingsBtn:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
     settingsBtn:SetScript("OnClick", function()
         if ns.SettingsUI then ns.SettingsUI:Show("lfg") end
     end)
 
-    self.clearBtn = ns.CreateSmallButton(f, 52, 22, "Clear")
+    self.clearBtn = ns.CreateSmallButton(f, 56, 22, "Clear")
     self.clearBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -4, 0)
     self.clearBtn:SetScript("OnClick", function() ns.WhisperTracker:ClearCandidates() end)
 
     -- Tabs row
-    self.tabApplicantsBtn = ns.CreateSmallButton(f, 120, 24, "Applicants")
+    self.tabApplicantsBtn = ns.CreateSmallButton(f, 126, 24, "Applicants")
     self.tabApplicantsBtn:SetPoint("TOPLEFT", 14, -38)
     self.tabApplicantsBtn:SetScript("OnClick", function() self:SelectTab("applicants") end)
 
-    self.tabContactsBtn = ns.CreateSmallButton(f, 120, 24, "Contacts")
+    self.tabContactsBtn = ns.CreateSmallButton(f, 126, 24, "Contacts")
     self.tabContactsBtn:SetPoint("LEFT", self.tabApplicantsBtn, "RIGHT", 6, 0)
     self.tabContactsBtn:SetScript("OnClick", function() self:SelectTab("contacts") end)
+
+    local hdrRule = ns.CreateDivider(f, 0.65)
+    hdrRule:SetPoint("TOPLEFT", 12, -65)
+    hdrRule:SetPoint("TOPRIGHT", -12, -65)
 
     -- === Tab 1: Applicants Panel ===
     local app = CreateFrame("Frame", nil, f)
@@ -1115,8 +1119,9 @@ function UI:Build()
     hdrBg:SetPoint("TOPLEFT", 0, -26)
     hdrBg:SetPoint("TOPRIGHT", 0, -26)
     hdrBg:SetHeight(22)
-    hdrBg:SetBackdrop(ns.Backdrop.flat)
-    hdrBg:SetBackdropColor(0.16, 0.20, 0.28, 0.9)
+    hdrBg:SetBackdrop(ns.Backdrop.panel)
+    hdrBg:SetBackdropColor(ns.Palette.header[1], ns.Palette.header[2], ns.Palette.header[3], 0.94)
+    hdrBg:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.70)
     local prevCol
     for _, col in ipairs(COLUMNS) do
         local fs = hdrBg:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1147,39 +1152,39 @@ function UI:Build()
     con:Hide()
     self.contactsPanel = con
 
-    self.contactSearchBox = ns.CreateInput(con, 232, 22)
+    self.contactSearchBox = ns.CreateInput(con, 190, 22)
     self.contactSearchBox:SetPoint("TOPLEFT", 6, -2)
     self.contactSearchBox:SetScript("OnTextChanged", function() self:FilterContacts() end)
     local ph = self.contactSearchBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ph:SetPoint("LEFT", 6, 0)
-    ph:SetText("Search name, note, tag, guild, dungeon...")
+    ph:SetText("Search name, note, tag, guild...")
     self.contactSearchBox:HookScript("OnTextChanged", function(box)
         ph:SetShown(strtrim(box:GetText() or "") == "")
     end)
 
-    self.cPrefBtn = ns.CreateSmallButton(con, 86, 22, "Preferred")
+    self.cPrefBtn = ns.CreateSmallButton(con, 92, 22, "Preferred")
     self.cPrefBtn:SetPoint("LEFT", self.contactSearchBox, "RIGHT", 6, 0)
     self.cPrefBtn:SetScript("OnClick", function()
         self.contactFilters.preferred = not self.contactFilters.preferred
         self:FilterContacts()
     end)
 
-    self.cListedBtn = ns.CreateSmallButton(con, 96, 22, "Listed: All")
+    self.cListedBtn = ns.CreateSmallButton(con, 112, 22, "Listed: All")
     self.cListedBtn:SetPoint("LEFT", self.cPrefBtn, "RIGHT", 4, 0)
     self.cListedBtn:SetScript("OnClick", function()
         self.contactFilters.listed = cycle(ns.Listings.filterModes, self.contactFilters.listed or "All")
         self:FilterContacts()
     end)
 
-    self.cRoleBtn = ns.CreateSmallButton(con, 80, 22, "Role: Any")
+    self.cRoleBtn = ns.CreateSmallButton(con, 94, 22, "Role: Any")
     self.cRoleBtn:SetPoint("LEFT", self.cListedBtn, "RIGHT", 4, 0)
     self.cRoleBtn:SetScript("OnClick", function()
         self.contactFilters.role = cycle(contacts.roles, self.contactFilters.role or "Any")
         self:FilterContacts()
     end)
 
-    self.pinNameBox = ns.CreateInput(con, 162, 22)
-    self.pinNameBox:SetPoint("TOPRIGHT", -78, -2)
+    self.pinNameBox = ns.CreateInput(con, 144, 22)
+    self.pinNameBox:SetPoint("TOPRIGHT", -62, -2)
     local pinPh = self.pinNameBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     pinPh:SetPoint("LEFT", 6, 0)
     pinPh:SetText("First Last...")
@@ -1197,7 +1202,7 @@ function UI:Build()
         self:SelectContact(r)
     end
     self.pinNameBox:SetScript("OnEnterPressed", function() if self:IsOpen() and not inCombat() then doPin() end end)
-    local addPinBtn = ns.CreateSmallButton(con, 70, 22, "Pin")
+    local addPinBtn = ns.CreateSmallButton(con, 54, 22, "Pin")
     addPinBtn:SetPoint("LEFT", self.pinNameBox, "RIGHT", 4, 0)
     addPinBtn:SetScript("OnClick", doPin)
 
@@ -1327,7 +1332,7 @@ function UI:Build()
         end
     end)
 
-    self.actionBtn = ns.CreateSmallButton(f, 108, 24, "Dismiss")
+    self.actionBtn = ns.CreateSmallButton(f, 118, 24, "Dismiss")
     self.actionBtn:SetPoint("LEFT", self.whisperBtn, "RIGHT", 6, 0)
     self.actionBtn:SetScript("OnClick", function()
         if self.activeTab == "contacts" then

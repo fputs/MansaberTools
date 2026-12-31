@@ -1,42 +1,198 @@
 local _, ns = ...
 
+ns.Media = {
+    crest = "Interface\\AddOns\\MansaberTools\\Media\\AllianceCrest",
+    corner = "Interface\\AddOns\\MansaberTools\\Media\\AllianceCorner",
+    topTrim = "Interface\\AddOns\\MansaberTools\\Media\\AllianceTopTrim",
+}
+
+-- Stormwind / Alliance royal navy & burnished gold theme
 ns.Palette = {
-    bg = { 0.055, 0.07, 0.10, 0.96 },
-    panel = { 0.09, 0.11, 0.15, 0.90 },
-    rail = { 0.04, 0.055, 0.08, 0.92 },
-    border = { 0.35, 0.42, 0.55, 0.95 },
-    subtleBorder = { 0.24, 0.30, 0.40, 0.80 },
-    accent = { 0.31, 0.76, 0.97, 1 },
-    rowEven = { 0.13, 0.16, 0.22, 0.55 },
-    rowOdd = { 0.10, 0.13, 0.18, 0.35 },
-    rowActive = { 0.10, 0.36, 0.55, 0.90 },
+    bg = { 0.043, 0.075, 0.145, 0.96 },
+    header = { 0.030, 0.055, 0.118, 0.98 },
+    panel = { 0.068, 0.110, 0.200, 0.90 },
+    rail = { 0.034, 0.060, 0.122, 0.95 },
+    popup = { 0.036, 0.062, 0.128, 0.99 },
+    border = { 0.78, 0.62, 0.24, 0.96 },
+    subtleBorder = { 0.48, 0.40, 0.20, 0.80 },
+    steelBorder = { 0.26, 0.40, 0.62, 0.85 },
+    divider = { 0.72, 0.56, 0.22, 0.72 },
+    gold = { 0.96, 0.79, 0.30, 1 },
+    accent = { 0.38, 0.70, 0.98, 1 },
+    rowEven = { 0.090, 0.142, 0.242, 0.58 },
+    rowOdd = { 0.062, 0.102, 0.184, 0.38 },
+    rowHover = { 0.13, 0.22, 0.38, 0.86 },
+    rowActive = { 0.11, 0.29, 0.54, 0.92 },
+    buttonBg = { 0.09, 0.18, 0.34, 0.96 },
+    buttonDown = { 0.06, 0.13, 0.25, 0.98 },
+    buttonActive = { 0.15, 0.32, 0.58, 0.98 },
+    buttonDisabled = { 0.07, 0.09, 0.14, 0.78 },
+    buttonBorder = { 0.66, 0.52, 0.22, 0.90 },
+    buttonBorderActive = { 0.95, 0.78, 0.28, 1.0 },
+    buttonBorderDisabled = { 0.24, 0.28, 0.36, 0.65 },
+}
+
+ns.Hex = {
+    brand = "|cffffd147",
+    gold = "|cfff0c75e",
+    accent = "|cff63b3ff",
+    muted = "|cff8fa6c9",
+    ok = "|cff66bb6a",
+    warn = "|cffffca28",
+    danger = "|cffff6b6b",
 }
 
 ns.Backdrop = {
     window = {
         bgFile = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 14,
+        edgeFile = "Interface\\Buttons\\WHITE8x8",
+        edgeSize = 2,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
     },
     panel = {
         bgFile = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 12,
+        edgeFile = "Interface\\Buttons\\WHITE8x8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 },
     },
     flat = {
         bgFile = "Interface\\Buttons\\WHITE8x8",
     },
 }
 
-function ns.CreateSmallButton(parent, width, height, label)
-    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    btn:SetSize(width, height)
-    btn:SetText(label)
-    local fs = btn:GetFontString()
-    if fs then
-        fs:SetFontObject("GameFontNormalSmall")
+local function paintAllianceButton(btn)
+    if not btn or not btn._mtBg then return end
+    local enabled = not btn.IsEnabled or btn:IsEnabled()
+    local active = btn._mtActive == true
+    local down = btn._mtDown == true
+    local P = ns.Palette
+    local bg, br
+    if not enabled then
+        bg, br = P.buttonDisabled, P.buttonBorderDisabled
+    elseif down then
+        bg, br = P.buttonDown, P.buttonBorderActive
+    elseif active then
+        bg, br = P.buttonActive, P.buttonBorderActive
+    else
+        bg, br = P.buttonBg, P.buttonBorder
     end
+    btn._mtBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
+    if btn._mtSheen then
+        btn._mtSheen:SetShown(enabled and not down)
+    end
+    for _, edge in pairs(btn._mtEdges) do
+        edge:SetColorTexture(br[1], br[2], br[3], br[4])
+    end
+    local fs = btn._mtLabel or (btn.GetFontString and btn:GetFontString())
+    if fs and fs.SetTextColor then
+        if not enabled then
+            fs:SetTextColor(0.50, 0.54, 0.62)
+        elseif active then
+            fs:SetTextColor(1.0, 0.86, 0.34)
+        else
+            fs:SetTextColor(0.95, 0.91, 0.78)
+        end
+    end
+end
+
+function ns.SkinButton(btn)
+    if not btn or btn._mtSkinned then return btn end
+    btn._mtSkinned = true
+
+    local bg = btn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(btn)
+    btn._mtBg = bg
+
+    local sheen = btn:CreateTexture(nil, "BACKGROUND", nil, 1)
+    sheen:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    sheen:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -1, -1)
+    sheen:SetHeight(1)
+    sheen:SetColorTexture(0.55, 0.78, 1.0, 0.16)
+    btn._mtSheen = sheen
+
+    local edges = {}
+    for _, side in ipairs({ "top", "bottom", "left", "right" }) do
+        edges[side] = btn:CreateTexture(nil, "BORDER")
+    end
+    edges.top:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
+    edges.top:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
+    edges.top:SetHeight(1)
+    edges.bottom:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
+    edges.bottom:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+    edges.bottom:SetHeight(1)
+    edges.left:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -1)
+    edges.left:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 1)
+    edges.left:SetWidth(1)
+    edges.right:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, -1)
+    edges.right:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 1)
+    edges.right:SetWidth(1)
+    btn._mtEdges = edges
+
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(0.38, 0.68, 1.0, 0.24)
+    if btn.SetHighlightTexture then
+        btn:SetHighlightTexture(hl, "ADD")
+    end
+
+    local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetPoint("LEFT", btn, "LEFT", 6, 0)
+    fs:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+    fs:SetJustifyH("CENTER")
+    fs:SetWordWrap(false)
+    if btn.SetFontString then
+        btn:SetFontString(fs)
+    end
+    btn._mtLabel = fs
+
+    btn:HookScript("OnMouseDown", function(self)
+        if not self.IsEnabled or self:IsEnabled() then
+            self._mtDown = true
+            paintAllianceButton(self)
+        end
+    end)
+    btn:HookScript("OnMouseUp", function(self)
+        self._mtDown = false
+        paintAllianceButton(self)
+    end)
+    btn:HookScript("OnEnable", function(self)
+        self._mtDown = false
+        paintAllianceButton(self)
+    end)
+    btn:HookScript("OnDisable", function(self)
+        self._mtDown = false
+        paintAllianceButton(self)
+    end)
+
+    paintAllianceButton(btn)
     return btn
+end
+
+function ns.SetButtonActive(btn, active)
+    if not btn then return end
+    btn._mtActive = active == true
+    if btn._mtSkinned then
+        paintAllianceButton(btn)
+    elseif btn.LockHighlight and btn.UnlockHighlight then
+        if active then btn:LockHighlight() else btn:UnlockHighlight() end
+    end
+end
+
+function ns.CreateSmallButton(parent, width, height, label)
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(width, height)
+    ns.SkinButton(btn)
+    btn:SetText(label or "")
+    return btn
+end
+
+function ns.CreateDivider(parent, alpha)
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    local d = ns.Palette.divider
+    line:SetColorTexture(d[1], d[2], d[3], alpha or d[4])
+    line:SetHeight(1)
+    return line
 end
 
 function ns.CreatePanelBox(parent, bg, border)
@@ -72,6 +228,85 @@ function ns.CreateInput(parent, width, height)
     return box
 end
 
+function ns.DecorateWindow(f, opts)
+    if not f or f._mtDecorated then return f end
+    opts = opts or {}
+    if opts.chrome == "none" then return f end
+    f._mtDecorated = true
+
+    local compact = opts.chrome == "compact"
+    local cornerSize = opts.cornerSize or (compact and 36 or 52)
+    local cornerOut = compact and 4 or 5
+
+    -- Subtle inner gold hairline frame inset 3px inside the outer gold border
+    local inset = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    inset:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
+    inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+    inset:SetBackdrop(ns.Backdrop.panel)
+    inset:SetBackdropColor(0, 0, 0, 0)
+    inset:SetBackdropBorderColor(0.56, 0.45, 0.18, 0.35)
+    if inset.EnableMouse then inset:EnableMouse(false) end
+
+    -- Four eagle-wing gold filigree corner clasps on frame's OVERLAY layer
+    -- (renders above the window border while staying behind child controls/close buttons)
+    local corners = {}
+    local specs = {
+        { key = "tl", point = "TOPLEFT", x = -cornerOut, y = cornerOut, tc = { 0, 1, 0, 1 } },
+        { key = "tr", point = "TOPRIGHT", x = cornerOut, y = cornerOut, tc = { 1, 0, 0, 1 } },
+        { key = "bl", point = "BOTTOMLEFT", x = -cornerOut, y = -cornerOut, tc = { 0, 1, 1, 0 } },
+        { key = "br", point = "BOTTOMRIGHT", x = cornerOut, y = -cornerOut, tc = { 1, 0, 1, 0 } },
+    }
+    for _, sp in ipairs(specs) do
+        local tex = f:CreateTexture(nil, "OVERLAY", nil, 6)
+        tex:SetTexture(ns.Media.corner)
+        tex:SetTexCoord(sp.tc[1], sp.tc[2], sp.tc[3], sp.tc[4])
+        tex:SetSize(cornerSize, cornerSize)
+        tex:SetPoint(sp.point, f, sp.point, sp.x, sp.y)
+        corners[sp.key] = tex
+    end
+
+    -- Top-center eagle-wing gold trim + Alliance lion crest crowning the top border
+    local topBadge = CreateFrame("Frame", nil, f)
+    topBadge:SetPoint("CENTER", f, "TOP", 0, 0)
+    topBadge:SetSize(compact and 160 or 260, compact and 24 or 44)
+    if topBadge.EnableMouse then topBadge:EnableMouse(false) end
+    if f.GetFrameLevel and topBadge.SetFrameLevel then
+        topBadge:SetFrameLevel((f:GetFrameLevel() or 1) + 4)
+    end
+
+    local trimW = compact and 148 or 248
+    local trimH = compact and 18 or 30
+    local topTrim = topBadge:CreateTexture(nil, "OVERLAY", nil, 6)
+    topTrim:SetTexture(ns.Media.topTrim)
+    topTrim:SetSize(trimW, trimH)
+    topTrim:SetPoint("CENTER", f, "TOP", 0, compact and 3 or 5)
+
+    local crest
+    if not compact and opts.crest ~= false then
+        crest = topBadge:CreateTexture(nil, "OVERLAY", nil, 7)
+        crest:SetTexture(ns.Media.crest)
+        crest:SetSize(38, 38)
+        crest:SetPoint("CENTER", f, "TOP", 0, 13)
+    end
+
+    -- Matching subtle eagle-wing clasp centered on the bottom border
+    local botTrim = f:CreateTexture(nil, "OVERLAY", nil, 6)
+    botTrim:SetTexture(ns.Media.topTrim)
+    botTrim:SetTexCoord(0, 1, 1, 0)
+    botTrim:SetSize(compact and 116 or 176, compact and 14 or 22)
+    botTrim:SetPoint("CENTER", f, "BOTTOM", 0, compact and -1 or -2)
+
+    f._chrome = {
+        inset = inset,
+        corners = corners,
+        topBadge = topBadge,
+        topTrim = topTrim,
+        crest = crest,
+        bottomTrim = botTrim,
+    }
+    return f
+end
+
 function ns.CreateWindow(name, width, height, opts)
     opts = opts or {}
     local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
@@ -95,6 +330,7 @@ function ns.CreateWindow(name, width, height, opts)
         self:StopMovingOrSizing()
         if opts.onDragStop then opts.onDragStop(self) end
     end)
+    ns.DecorateWindow(f, opts)
     f:Hide()
     return f
 end
@@ -110,8 +346,9 @@ function ns.BuildReorderList(state, parent, width, opts)
 
     if not state.panel then
         local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-        panel:SetBackdrop(ns.Backdrop.flat)
-        panel:SetBackdropColor(0.05, 0.07, 0.11, 0.90)
+        panel:SetBackdrop(ns.Backdrop.panel)
+        panel:SetBackdropColor(ns.Palette.rail[1], ns.Palette.rail[2], ns.Palette.rail[3], 0.90)
+        panel:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.65)
 
         panel.info = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         panel.info:SetPoint("TOPLEFT", 10, -8)
@@ -121,10 +358,10 @@ function ns.BuildReorderList(state, parent, width, opts)
         panel.resetBtn = ns.CreateSmallButton(panel, 118, 22, "Reset Default")
         panel.resetBtn:SetPoint("TOPRIGHT", -10, -8)
 
-        -- Bright cyan insertion indicator line shown during drag or click-to-place hover
+        -- Bright Stormwind gold insertion indicator line shown during drag or click-to-place hover
         local dropLine = panel:CreateTexture(nil, "OVERLAY")
         dropLine:SetHeight(2)
-        dropLine:SetColorTexture(0.31, 0.76, 0.97, 1)
+        dropLine:SetColorTexture(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
         dropLine:Hide()
         panel.dropLine = dropLine
 
@@ -132,8 +369,8 @@ function ns.BuildReorderList(state, parent, width, opts)
         local ghost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
         ghost:SetFrameStrata("TOOLTIP")
         ghost:SetBackdrop(ns.Backdrop.panel)
-        ghost:SetBackdropColor(0.10, 0.36, 0.55, 0.94)
-        ghost:SetBackdropBorderColor(0.31, 0.76, 0.97, 1)
+        ghost:SetBackdropColor(ns.Palette.rowActive[1], ns.Palette.rowActive[2], ns.Palette.rowActive[3], 0.96)
+        ghost:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
         ghost:SetHeight(ROW_H)
         ghost.text = ghost:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         ghost.text:SetPoint("LEFT", 10, 0)
@@ -162,7 +399,7 @@ function ns.BuildReorderList(state, parent, width, opts)
     local isCustom = opts.isCustom == true
     local listDisabled = opts.disabled == true
     local hasToggle = type(opts.onToggle) == "function"
-    local baseInfo = opts.infoText or "Drag any row to reorder, or click a row to pick it up and click another row to place it."
+    local baseInfo = opts.infoText or "Drag rows to reorder, or click one to pick up and click another to place."
 
     if listDisabled then
         state.draggingIndex = nil
@@ -200,8 +437,8 @@ function ns.BuildReorderList(state, parent, width, opts)
         if listDisabled and opts.disabledText then
             panel.info:SetText(opts.disabledText)
         elseif picked and items[picked] then
-            panel.info:SetText("|cff4fc3f7Picked:|r " .. tostring(items[picked].label or items[picked].id)
-                .. " — click a destination row to place it (right-click or click again to cancel).")
+            panel.info:SetText(ns.Hex.brand .. "Picked:|r " .. tostring(items[picked].label or items[picked].id)
+                .. " — click a row to place (right-click to cancel).")
         else
             panel.info:SetText(baseInfo)
         end
@@ -214,19 +451,19 @@ function ns.BuildReorderList(state, parent, width, opts)
                     row:SetBackdropColor(bg[1], bg[2], bg[3], bg[4] * 0.65)
                     row.hint:Hide()
                 elseif dragging == i then
-                    row:SetBackdropColor(0.18, 0.24, 0.34, 0.45)
-                    row.hint:SetText("|cff4fc3f7Dragging...|r")
+                    row:SetBackdropColor(0.14, 0.22, 0.36, 0.45)
+                    row.hint:SetText(ns.Hex.brand .. "Dragging...|r")
                     row.hint:Show()
                 elseif picked == i then
                     row:SetBackdropColor(ns.Palette.rowActive[1], ns.Palette.rowActive[2], ns.Palette.rowActive[3], ns.Palette.rowActive[4])
-                    row.hint:SetText("|cff4fc3f7Picked|r")
+                    row.hint:SetText(ns.Hex.brand .. "Picked|r")
                     row.hint:Show()
                 elseif state.hoverIndex == i then
-                    row:SetBackdropColor(0.16, 0.22, 0.31, 0.85)
+                    row:SetBackdropColor(ns.Palette.rowHover[1], ns.Palette.rowHover[2], ns.Palette.rowHover[3], ns.Palette.rowHover[4])
                     if picked then
-                        row.hint:SetText("|cff4fc3f7Click to place here|r")
+                        row.hint:SetText(ns.Hex.accent .. "Click to place|r")
                     else
-                        row.hint:SetText("Drag or click to pick")
+                        row.hint:SetText("Drag or click")
                     end
                     row.hint:Show()
                 else

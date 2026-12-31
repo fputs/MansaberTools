@@ -577,16 +577,9 @@ function Controller:Refresh()
 end
 
 function Controller:Build()
-    local f = CreateFrame("Frame", "MansaberToolsController", UIParent, "BackdropTemplate")
+    local f = ns.CreateWindow("MansaberToolsController", 776, 572, { strata = "DIALOG" })
     self.frame = f
-    f:Hide()
-    f:SetFrameStrata("DIALOG")
-    f:SetSize(776, 572)
     f:SetPoint("CENTER")
-    f:EnableMouse(true)
-    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
-    f:SetBackdropColor(0.05, 0.07, 0.11, 0.98)
-    f:SetBackdropBorderColor(0.35, 0.42, 0.55, 1)
     if UISpecialFrames then table.insert(UISpecialFrames, "MansaberToolsController") end
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
@@ -600,10 +593,14 @@ function Controller:Build()
     end
     self._label = label
 
-    label(20, 16, "Steam Controller   /   Mansaber Tools", "GameFontNormalLarge")
+    label(20, 16, "|cffffd147Mansaber Tools|r  |cff8fa6c9/  Steam Controller|r", "GameFontNormalLarge")
     label(20, 44, "Key Bindings > AddOns > Mansaber Tools     |cff72df92Assigned|r     |cffffd264Suggested     * Alternate|r     |cffff8066Busy|r")
-    label(20, 76, "Quick Marks    /    Optional grip or key binds", "GameFontNormal")
-    label(398, 76, "Native Gamepad UI    /    LFG & Bags", "GameFontNormal")
+    local hdrRule = ns.CreateDivider(f, 0.7)
+    hdrRule:SetPoint("TOPLEFT", 16, -64)
+    hdrRule:SetPoint("TOPRIGHT", -16, -64)
+
+    label(20, 76, "|cffffd147Quick Marks|r  |cff8fa6c9/  Optional grip or key binds|r", "GameFontNormal")
+    label(398, 76, "|cffffd147Native Gamepad UI|r  |cff8fa6c9/  LFG & Bags|r", "GameFontNormal")
     self.keyText = {}
     for i, column in ipairs(layout) do
         local x = i == 1 and 20 or 398
@@ -617,7 +614,7 @@ function Controller:Build()
     label(398, 134, "No Steam Action Set Layer needed for windows:")
     label(398, 158, "LFG:  D-Pad Nav  ·  LB/RB Tabs  ·  A Details")
     label(398, 178, "          X Secure /who  ·  Y Actions  ·  B Back")
-    label(398, 206, "Bags: D-Pad Grid  ·  A Use/Sell  ·  X Pick Up")
+    label(398, 206, "Bags: D-Pad Grid  ·  A Grab  ·  X Use/Sell")
     label(398, 226, "          Y Item Menu  ·  LT/RT Focus  ·  B Back")
     label(398, 254, "Fishing: Bind 'Fishing button' in Key Bindings")
     label(398, 276, "Configure gamepad options in /mansaber settings.")
@@ -631,10 +628,13 @@ function Controller:Build()
     end
 
     self:TrackWindow(f)
-    label(20, 466, "Keep enemy targeting on the base layout. Use the right pad as a mouse for mouseover marks.")
-    label(20, 490, "Bare gamepad B closes all Mansaber windows when free. Grip + B uses the layer's key.")
+    local footRule = ns.CreateDivider(f, 0.55)
+    footRule:SetPoint("TOPLEFT", 16, -454)
+    footRule:SetPoint("TOPRIGHT", -16, -454)
+    label(20, 466, "Keep enemy targeting on the base layout. Use right pad as mouse for mouseover marks.")
+    label(20, 490, "Bare gamepad B closes Mansaber windows when free. Grip + B uses the layer key.")
     self.bindingInfo = label(20, 532, "", "GameFontNormal")
-    self.applyKeys = ns.CreateSmallButton(f, 160, 26, "Apply free keys")
+    self.applyKeys = ns.CreateSmallButton(f, 150, 26, "Apply Free Keys")
     self.applyKeys:SetPoint("TOPRIGHT", -22, -525)
     self.applyKeys:SetScript("OnClick", function() Controller:ApplyFreeKeys() end)
     f:RegisterEvent("UPDATE_BINDINGS")

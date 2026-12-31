@@ -50,8 +50,8 @@ local function buildMarkSequencePanel(parent, width)
         items = items,
         isCustom = seq ~= ns.Marks.DEFAULT_SEQUENCE,
         disabled = inCombat,
-        disabledText = "|cffff8066Combat lockdown:|r leave combat to reorder or toggle Quick Mark icons.",
-        infoText = "Drag or click-to-place icons to set your Next Mark order. Check or uncheck icons to include them in the cycle.",
+        disabledText = "|cffff8066Combat lockdown:|r leave combat to edit Quick Mark order.",
+        infoText = "Drag or click icons to set Next Mark order. Uncheck to exclude.",
         onMove = function(id, targetIndex)
             if ns.Marks:MoveInSequence(id, targetIndex) then
                 ns:Emit("SETTINGS_CHANGED")
@@ -80,7 +80,7 @@ local MARKS_SETTINGS = {
     {
         key = "marks",
         name = "Quick Marks",
-        desc = "Configure target-only vs mouseover-first aiming and your quick-mark icon sequence.",
+        desc = "Choose target vs mouseover aiming and your Next Mark icon cycle.",
         options = {
             {
                 type = "text",
@@ -92,8 +92,8 @@ local MARKS_SETTINGS = {
             {
                 type = "toggle",
                 key = "marks.mouseover",
-                name = "Prefer mouseover target (with target fallback)",
-                desc = "Mark the unit under your cursor first; falls back to your current target when empty.",
+                name = "Prefer mouseover target",
+                desc = "Mark the unit under your cursor first, falling back to your target.",
                 keywords = "marks mouseover target aiming",
                 disabled = function() return InCombatLockdown and InCombatLockdown() or false end,
                 get = function() return ns.db and ns.db.marks and ns.db.marks.mouseover == true end,
@@ -111,7 +111,7 @@ local MARKS_SETTINGS = {
             {
                 type = "button",
                 name = "Reset sequence position",
-                desc = "Return Next Mark to the first icon in your sequence.",
+                desc = "Return Next Mark to the first icon in the list.",
                 label = "Reset",
                 keywords = "marks reset next",
                 disabled = function() return InCombatLockdown and InCombatLockdown() or false end,
@@ -120,8 +120,8 @@ local MARKS_SETTINGS = {
             {
                 type = "button",
                 name = "Steam Controller & key bindings",
-                desc = "Open the setup card to inspect or assign quick-mark shortcuts.",
-                label = "Controller Card",
+                desc = "Open the setup card to inspect or assign shortcuts.",
+                label = "Controller",
                 keywords = "marks controller bindings keys",
                 onClick = function() ns.Controller:Show() end,
             },

@@ -4,7 +4,7 @@ local MB = {}
 ns.MinimapButton = MB
 
 local SIZE = 31
-local ICON_SIZE = 18
+local ICON_SIZE = 22
 local DEFAULT_ANGLE = 225 -- lower-left rim
 local RIM_OFFSET = 6
 
@@ -84,8 +84,8 @@ local function create()
     bg:SetPoint("CENTER", b, "CENTER", 0, 0)
 
     local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Spyglass_03")
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetTexture(ns.Media and ns.Media.crest or "Interface\\Icons\\INV_Misc_Spyglass_03")
+    icon:SetTexCoord(0.02, 0.98, 0.02, 0.98)
     icon:SetSize(ICON_SIZE, ICON_SIZE)
     icon:SetPoint("CENTER", b, "CENTER", 0, 0)
     b.icon = icon
@@ -142,16 +142,16 @@ local function create()
     b:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("|cff4fc3f7Mansaber Tools|r v" .. tostring(ns.version))
+        GameTooltip:AddLine("|cffffd147Mansaber Tools|r |cff8fa6c9v" .. tostring(ns.version) .. "|r")
         local active, loaded = activeCount()
-        GameTooltip:AddLine(string.format("Modules active: %d / %d loaded", active, loaded), 0.8, 0.85, 0.9)
+        GameTooltip:AddLine(string.format("Modules active: %d / %d loaded", active, loaded), 0.78, 0.86, 0.96)
         if ns.Enabled("lfg") and ns.LFGUI then
-            GameTooltip:AddLine("|cff66bb6aLeft-Click:|r Toggle LFG", 1, 1, 1)
-            GameTooltip:AddLine("|cff66bb6aRight-Click:|r Open settings", 1, 1, 1)
+            GameTooltip:AddLine("|cff63b3ffLeft-Click:|r Toggle LFG", 1, 1, 1)
+            GameTooltip:AddLine("|cff63b3ffRight-Click:|r Open settings", 1, 1, 1)
         else
-            GameTooltip:AddLine("|cff66bb6aLeft/Right-Click:|r Open settings", 1, 1, 1)
+            GameTooltip:AddLine("|cff63b3ffLeft/Right-Click:|r Open settings", 1, 1, 1)
         end
-        GameTooltip:AddLine("Drag to move around the minimap.", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Drag to move around the minimap.", 0.65, 0.72, 0.82)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function()

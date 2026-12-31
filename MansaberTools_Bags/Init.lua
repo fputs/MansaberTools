@@ -163,7 +163,7 @@ local function buildSectionOrderPanel(parent, width)
     return ns.BuildReorderList(sectionOrderUI, parent, width, {
         items = items,
         isCustom = isCustom,
-        infoText = "Drag any section up/down to reorder, or click to pick up and click a destination row to place. Subtype splits follow their parent.",
+        infoText = "Drag or click sections to reorder. Subtype splits follow their parent.",
         onMove = function(secName, targetIndex)
             if Filters:MoveSectionTo(secName, targetIndex, c, extras) then
                 refreshIfOpen()
@@ -185,7 +185,7 @@ local BAGS_SETTINGS = {
     {
         key = "layout",
         name = "Layout & Display",
-        desc = "Grid dimensions, virtual stack combining, quality borders and search highlighting.",
+        desc = "Grid dimensions, stack combining, quality borders and search highlighting.",
         options = {
             {
                 type = "text",
@@ -200,7 +200,7 @@ local BAGS_SETTINGS = {
                 type = "button",
                 key = "bags.open",
                 name = "Bag Window",
-                desc = "Open the unified sectioned bag window.",
+                desc = "Open the sectioned bag window.",
                 label = "Open Bags",
                 keywords = "bags satchel inventory open",
                 onClick = function() Container:Show() end,
@@ -210,7 +210,7 @@ local BAGS_SETTINGS = {
                 type = "number",
                 key = "bags.columns",
                 name = "Columns per row (6-20)",
-                desc = "Number of item slots per row inside each section.",
+                desc = "Item slots per row inside each section.",
                 keywords = "columns width grid slots",
                 min = 6, max = 20,
                 get = function() return ns.db.bags.columns end,
@@ -222,7 +222,7 @@ local BAGS_SETTINGS = {
             {
                 type = "number",
                 key = "bags.slotSize",
-                name = "Slot size in pixels (28-56)",
+                name = "Slot size (28-56 px)",
                 desc = "Size of each item icon button.",
                 keywords = "slot size icon scale",
                 min = 28, max = 56,
@@ -233,14 +233,14 @@ local BAGS_SETTINGS = {
                 end,
             },
             bagToggle("combineStacks", "Combine identical stacks",
-                "Merge multiple stacks of the same item into one slot showing the combined total.", "combine stack merge"),
-            bagToggle("showFreeSpace", "Show collapsed Free Space tile",
-                "Display a clickable Free Space tile at the bottom of the grid.", "free space empty slots"),
+                "Merge matching item stacks into one slot with the total count.", "combine stack merge"),
+            bagToggle("showFreeSpace", "Show Free Space tile",
+                "Show a clickable Free Space tile at the bottom of the grid.", "free space empty slots"),
             bagToggle("showBagBar", "Show equipped Bag Bar",
-                "Display the bag icon strip at the top to inspect or swap bags and highlight items by bag.", "bag bar equipped"),
+                "Show the top bag strip to swap bags or highlight items by bag.", "bag bar equipped"),
             { type = "header", name = "Quality Borders & Search" },
-            bagToggle("qualityBorders", "Color borders by item quality",
-                "Draw quality-colored borders around items.", "quality rarity border color"),
+            bagToggle("qualityBorders", "Color borders by quality",
+                "Draw rarity-colored borders around item icons.", "quality rarity border color"),
             {
                 type = "select",
                 key = "bags.minQuality",
@@ -255,8 +255,8 @@ local BAGS_SETTINGS = {
                     refreshIfOpen()
                 end,
             },
-            bagToggle("dimSearch", "Dim non-matching items during search",
-                "Darken items that do not match the active bag search query.", "search dim filter"),
+            bagToggle("dimSearch", "Dim non-matching search items",
+                "Darken items that do not match the bag search box.", "search dim filter"),
         },
     },
     {
@@ -265,13 +265,13 @@ local BAGS_SETTINGS = {
         desc = "Choose which item sections and subtype splits organize your bags.",
         options = {
             { type = "header", name = "Recent Pickups" },
-            bagToggle("recentEnabled", "Show Recent section for new pickups",
-                "Keep newly looted items at the top until they age out or you right-click the header.", "recent new loot"),
+            bagToggle("recentEnabled", "Show Recent section",
+                "Keep newly looted items at the top until they age out or you clear them.", "recent new loot"),
             {
                 type = "number",
                 key = "bags.recentMinutes",
                 name = "Recent duration (minutes)",
-                desc = "Minutes a newly looted item stays in the Recent section before filing into its normal section.",
+                desc = "Minutes a looted item stays in Recent before filing normally.",
                 keywords = "recent duration minutes new loot expire",
                 min = 1, max = 240,
                 disabled = function() return not (ns.db and ns.db.bags and ns.db.bags.recentEnabled) end,
@@ -284,8 +284,8 @@ local BAGS_SETTINGS = {
             {
                 type = "button",
                 key = "bags.clearRecent",
-                name = "Clear Recent items now",
-                desc = "Move all items currently in Recent back into their normal sections immediately.",
+                name = "Clear Recent items",
+                desc = "Move all items in Recent back to their normal sections now.",
                 label = "Clear Recent",
                 keywords = "recent clear file now",
                 onClick = function()
@@ -296,25 +296,25 @@ local BAGS_SETTINGS = {
             { type = "header", name = "Item Sections" },
             filterToggle("junk", "Junk section (gray items)", "Group poor-quality items together.", "junk gray poor"),
             filterToggle("quest", "Quest section", "Keep quest items in their own section.", "quest"),
-            filterToggle("professions", "Professions section (tools)", "Keep mining picks, fishing poles, rods and tools together.", "professions tools"),
-            filterToggle("campsupplies", "Camp Supplies section (Forever)", "Group WoW Forever camp kits, blueprints and seeds.", "camp supplies forever"),
+            filterToggle("professions", "Professions section", "Keep picks, rods, fishing poles and tools together.", "professions tools"),
+            filterToggle("campsupplies", "Camp Supplies (Forever)", "Group WoW Forever camp kits, blueprints and seeds.", "camp supplies forever"),
             filterToggle("equipment", "Equipment section", "Group wearable and wieldable gear together.", "equipment gear armor weapons"),
-            filterToggle("equipmentSplit", "Split Equipment into Weapons / Ammo / Armor / Jewelry",
-                "Separate equippable items into Weapons, Ammunition, Armor and Jewelry sections.", "equipment split weapons armor jewelry ammo"),
-            filterToggle("consumableSplit", "Split Consumables by subtype (Potions, Food, Bandages...)",
-                "Group consumables into separate sections by game subtype (Potions, Elixirs, Food & Drink, Bandages).", "consumable split potion food drink bandage"),
-            filterToggle("tradeGoodsSplit", "Split Trade Goods by subtype (Cloth, Herb, Metal...)",
-                "Group crafting materials into separate sections by subtype (Cloth, Herb, Metal & Stone, Leather).", "trade goods split crafting cloth herb metal"),
+            filterToggle("equipmentSplit", "Split Equipment by slot",
+                "Separate gear into Weapons, Ammo, Armor and Jewelry.", "equipment split weapons armor jewelry ammo"),
+            filterToggle("consumableSplit", "Split Consumables by subtype",
+                "Separate Potions, Elixirs, Food & Drink and Bandages.", "consumable split potion food drink bandage"),
+            filterToggle("tradeGoodsSplit", "Split Trade Goods by subtype",
+                "Separate Cloth, Herb, Metal & Stone and Leather.", "trade goods split crafting cloth herb metal"),
             { type = "header", name = "Container Sections" },
             filterToggle("keyring", "Keys section (Keyring)", "Show keyring contents in a dedicated Keys section.", "keyring keys"),
-            filterToggle("reagentbag", "Profession Bag section", "Show profession/reagent bag contents under its bag name.", "reagent profession bag"),
-            filterToggle("specialtybag", "Specialty Bags sections", "Show herb, leather, enchanting or ammo bags under their bag names.", "specialty herb quiver soul bag"),
+            filterToggle("reagentbag", "Profession Bag section", "Show profession/reagent bag items under its bag name.", "reagent profession bag"),
+            filterToggle("specialtybag", "Specialty Bags sections", "Show herb, leather, enchanting or ammo bags by name.", "specialty herb quiver soul bag"),
         },
     },
     {
         key = "order",
         name = "Section Order",
-        desc = "Reorder how sections appear from top to bottom inside the bag window.",
+        desc = "Reorder sections from top to bottom inside the bag window.",
         options = {
             {
                 type = "custom",
@@ -327,17 +327,17 @@ local BAGS_SETTINGS = {
     {
         key = "behavior",
         name = "Behavior",
-        desc = "Automatic opening at vendors/mail/trade/bank and window position.",
+        desc = "Automatic opening at NPCs, gamepad controls and window position.",
         options = {
-            bagToggle("autoOpen", "Auto-open bags at vendor, mail, trade, bank and auction house",
-                "Open automatically when interacting with merchants, mailboxes, trade windows, banks or auctions.", "auto open vendor merchant mail trade bank auction"),
+            bagToggle("autoOpen", "Auto-open at vendor, mail, trade & bank",
+                "Open bags automatically at merchants, mailboxes, trade, bank and auctions.", "auto open vendor merchant mail trade bank auction"),
             bagToggle("gamepadNav", "Gamepad D-Pad & face button navigation",
-                "Use vanilla-style gamepad controls while Bags is open: D-Pad to browse, A to grab/place, X to use/sell, Y for item context menu (bind, split, destroy), B to ungrab/close, and LT/RT to switch windows.", "gamepad controller dpad steam deck face buttons context menu"),
+                "D-Pad browse, A grab/place, X use/sell, Y item menu, B back, LT/RT focus.", "gamepad controller dpad steam deck face buttons context menu"),
             {
                 type = "button",
                 key = "bags.resetPos",
                 name = "Reset bag window position",
-                desc = "Move the bag window back to its default lower-right position.",
+                desc = "Return the bag window to the default lower-right corner.",
                 label = "Reset Position",
                 keywords = "reset position window",
                 onClick = function()

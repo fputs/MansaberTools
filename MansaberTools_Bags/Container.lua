@@ -127,26 +127,26 @@ function Window:EnsureFrame()
     -- Row 1: Title + Action buttons + Close
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("TOPLEFT", 12, -10)
-    title:SetText("|cff4fc3f7Mansaber Tools|r · " .. self.title)
+    title:SetText("|cffffd147" .. self.title .. "|r")
     self.titleText = title
 
     local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     closeBtn:SetPoint("TOPRIGHT", -4, -4)
     closeBtn:SetScript("OnClick", function() self:Hide() end)
 
-    local settingsBtn = ns.CreateSmallButton(f, 58, 20, "Config")
+    local settingsBtn = ns.CreateSmallButton(f, 64, 20, "Config")
     settingsBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
     settingsBtn:SetScript("OnClick", function()
         if ns.SettingsUI then ns.SettingsUI:Show("bags") end
     end)
     self.settingsBtn = settingsBtn
 
-    local sortBtn = ns.CreateSmallButton(f, 44, 20, "Sort")
+    local sortBtn = ns.CreateSmallButton(f, 50, 20, "Sort")
     sortBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -4, 0)
     sortBtn:SetScript("OnClick", function() self:SortBags() end)
     self.sortBtn = sortBtn
 
-    local allBtn = ns.CreateSmallButton(f, 60, 20, "All Slots")
+    local allBtn = ns.CreateSmallButton(f, 68, 20, "All Slots")
     allBtn:SetPoint("RIGHT", sortBtn, "LEFT", -4, 0)
     allBtn:SetScript("OnClick", function()
         self.showAll = not self.showAll
@@ -155,7 +155,7 @@ function Window:EnsureFrame()
     self.allSlotsBtn = allBtn
 
     if self.hasBagBar then
-        local bagsBtn = ns.CreateSmallButton(f, 46, 20, "Bags")
+        local bagsBtn = ns.CreateSmallButton(f, 52, 20, "Bags")
         bagsBtn:SetPoint("RIGHT", allBtn, "LEFT", -4, 0)
         bagsBtn:SetScript("OnClick", function()
             local c = cfg()
@@ -169,7 +169,7 @@ function Window:EnsureFrame()
     -- Row 2: Search bar
     local searchBox = ns.CreateInput(f, 220, 20)
     searchBox:SetPoint("TOPLEFT", 16, -34)
-    searchBox:SetPoint("TOPRIGHT", -54, -34)
+    searchBox:SetPoint("TOPRIGHT", -68, -34)
     searchBox:SetScript("OnTextChanged", function(box)
         self.searchText = strtrim(box:GetText() or "")
         if self.searchPlaceholder then
@@ -188,10 +188,14 @@ function Window:EnsureFrame()
     placeholder:SetText("Search bags...")
     self.searchPlaceholder = placeholder
 
-    local clearSearch = ns.CreateSmallButton(f, 38, 20, "Clear")
+    local clearSearch = ns.CreateSmallButton(f, 50, 20, "Clear")
     clearSearch:SetPoint("LEFT", searchBox, "RIGHT", 4, 0)
     clearSearch:SetScript("OnClick", function() self:SetSearch("") end)
     self.clearSearchBtn = clearSearch
+
+    local hdrRule = ns.CreateDivider(f, 0.55)
+    hdrRule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(HEADER_H - 3))
+    hdrRule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -(HEADER_H - 3))
 
     -- Optional Bag Bar
     if self.hasBagBar then
@@ -506,9 +510,10 @@ function Window:UpdateFocusVisuals()
     if not self.frame or not self.frame.SetBackdropBorderColor then return end
     local extCount = self:CountExternalPanels()
     if self.hasFocus and extCount > 0 then
-        self.frame:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.95)
+        local g = ns.Palette and ns.Palette.gold or { 0.96, 0.79, 0.30, 1 }
+        self.frame:SetBackdropBorderColor(g[1], g[2], g[3], 1)
     else
-        local br = ns.Palette and ns.Palette.border or { 0.30, 0.36, 0.48, 1 }
+        local br = ns.Palette and ns.Palette.border or { 0.78, 0.62, 0.24, 0.96 }
         self.frame:SetBackdropBorderColor(br[1], br[2], br[3], br[4] or 1)
     end
 end
@@ -539,33 +544,33 @@ end
 function Window:UpdateHintText()
     if not self.hintText then return end
     if ContextMenu:IsShown() then
-        self.hintText:SetText("|cff4fc3f7D-Pad|r Choose · |cff4fc3f7A|r Select · |cff4fc3f7B|r Back")
+        self.hintText:SetText("|cffffd147D-Pad|r Choose · |cffffd147A|r Select · |cffffd147B|r Back")
         return
     end
     local extCount = self:CountExternalPanels()
     if not self.hasFocus and extCount > 0 then
         if self._externalItemKind == "bank" or self._externalItemKind == "guildbank" then
-            self.hintText:SetText("|cff4fc3f7X|r Move to Bags · |cff7a869aLT / RT: Focus Bags|r")
+            self.hintText:SetText("|cffffd147X|r Move to Bags · |cff8fa6c9LT / RT: Focus Bags|r")
         else
-            self.hintText:SetText("|cff7a869aLT / RT: Focus Bags|r")
+            self.hintText:SetText("|cff8fa6c9LT / RT: Focus Bags|r")
         end
         return
     end
     local btn = self:GetSelectedButton()
     if btn and btn._entry then
-        local switchHint = extCount > 0 and " · |cff4fc3f7LT/RT|r Window" or " · |cff4fc3f7B|r Close"
+        local switchHint = extCount > 0 and " · |cffffd147LT/RT|r Window" or " · |cffffd147B|r Close"
         if CursorHasItem and CursorHasItem() then
-            self.hintText:SetText("|cffffd264Holding item|r · |cff4fc3f7A|r Place/Swap · |cff4fc3f7B|r Ungrab")
+            self.hintText:SetText("|cffffd147Holding item|r · |cff63b3ffA|r Place/Swap · |cff63b3ffB|r Ungrab")
         elseif btn._entry.empty then
-            self.hintText:SetText("|cff7fd4f7Free Space|r · |cff4fc3f7A|r Place · |cff4fc3f7Y|r Menu" .. switchHint)
+            self.hintText:SetText("|cffffd147Free Space|r · |cff63b3ffA|r Place · |cff63b3ffY|r Menu" .. switchHint)
         else
-            self.hintText:SetText("|cff4fc3f7A|r Grab · |cff4fc3f7X|r Use/Sell · |cff4fc3f7Y|r Menu" .. switchHint)
+            self.hintText:SetText("|cff63b3ffA|r Grab · |cff63b3ffX|r Use/Sell · |cff63b3ffY|r Menu" .. switchHint)
         end
     else
         if extCount > 0 then
-            self.hintText:SetText("|cff7a869aD-Pad: Browse · LT / RT: Switch window|r")
+            self.hintText:SetText("|cff8fa6c9D-Pad: Browse · LT / RT: Switch window|r")
         else
-            self.hintText:SetText("|cff7a869aD-Pad / L5+Up/Down: Browse · B: Close|r")
+            self.hintText:SetText("|cff8fa6c9D-Pad: Browse · B: Close|r")
         end
     end
 end
@@ -987,7 +992,11 @@ function Window:Rebuild()
     self.content:SetWidth(gridW)
 
     if self.allSlotsBtn then
-        self.allSlotsBtn:SetText(self.showAll and "|cff4fc3f7All Slots|r" or "All Slots")
+        self.allSlotsBtn:SetText("All Slots")
+        ns.SetButtonActive(self.allSlotsBtn, self.showAll == true)
+    end
+    if self.bagsBtn then
+        ns.SetButtonActive(self.bagsBtn, showBar == true)
     end
 
     local prevIdx = self.selectedIndex

@@ -4,7 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-VERSION = '1.7.0'
+VERSION = '1.8.0'
 CORE = 'MansaberTools'
 ARCHIVE_SUFFIX = '-forever'
 ADDONS = [
@@ -102,7 +102,12 @@ def check_addon(name, is_core, modules):
     files = [s for s in lines if s and not s.startswith('#')]
     require(files == [f'{m}.lua' for m in modules], f'{name}: unexpected TOC order or filename')
 
-    extra = ['Bindings.xml'] if is_core else []
+    extra = [
+        'Bindings.xml',
+        'Media/AllianceCorner.tga',
+        'Media/AllianceCrest.tga',
+        'Media/AllianceTopTrim.tga',
+    ] if is_core else []
     paths = [root / f for f in [toc, *extra, *files]]
     require(set(paths) == {p for p in root.rglob('*') if p.is_file()},
             f'{name}: unexpected or missing runtime files')

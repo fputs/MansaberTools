@@ -15,26 +15,6 @@ local UI = {
 }
 ns.Management = UI
 
-local BACKDROP = {
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true,
-    tileEdge = true,
-    tileSize = 16,
-    edgeSize = 14,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-}
-
-local INNER_BACKDROP = {
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true,
-    tileEdge = true,
-    tileSize = 16,
-    edgeSize = 10,
-    insets = { left = 2, right = 2, top = 2, bottom = 2 },
-}
-
 -- === Widget Helpers ===
 
 local CreateSmallButton = ns.CreateSmallButton
@@ -72,11 +52,7 @@ local function CreateEditBox(parent, width, height, onEnter)
 end
 
 local function CreatePanelBox(parent)
-    local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    box:SetBackdrop(INNER_BACKDROP)
-    box:SetBackdropColor(0.06, 0.07, 0.09, 0.85)
-    box:SetBackdropBorderColor(0.3, 0.34, 0.4, 0.8)
-    return box
+    return ns.CreatePanelBox(parent)
 end
 
 -- The scroll child represents the full height but only the visible rows
@@ -147,14 +123,7 @@ local function Truncate(str, maxLen)
 end
 
 local function SetActiveTabButtonStyle(btn, isActive)
-    if not btn then
-        return
-    end
-    if isActive then
-        btn:LockHighlight()
-    else
-        btn:UnlockHighlight()
-    end
+    ns.SetButtonActive(btn, isActive)
 end
 
 -- === Popup Dialogs ===
@@ -164,19 +133,11 @@ function UI:EnsureRuleDialog()
         return self.ruleDialog
     end
 
-    local dlg = CreateFrame("Frame", "MansaberToolsManagementRuleDialog", UIParent, "BackdropTemplate")
-    dlg:SetSize(480, 260)
+    local dlg = ns.CreateWindow("MansaberToolsManagementRuleDialog", 480, 260, {
+        strata = "DIALOG",
+        chrome = "compact",
+    })
     dlg:SetPoint("CENTER")
-    dlg:SetFrameStrata("DIALOG")
-    dlg:SetBackdrop(BACKDROP)
-    dlg:SetBackdropColor(0.08, 0.09, 0.12, 0.96)
-    dlg:SetBackdropBorderColor(0.45, 0.65, 0.85, 0.95)
-    dlg:EnableMouse(true)
-    dlg:SetMovable(true)
-    dlg:RegisterForDrag("LeftButton")
-    dlg:SetScript("OnDragStart", dlg.StartMoving)
-    dlg:SetScript("OnDragStop", dlg.StopMovingOrSizing)
-    dlg:Hide()
     ns.Controller:TrackWindow(dlg)
 
     dlg.title = dlg:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -201,9 +162,9 @@ function UI:EnsureRuleDialog()
     help:SetPoint("TOPLEFT", dlg.exprEdit, "BOTTOMLEFT", -2, -8)
     help:SetWidth(448)
     help:SetJustifyH("LEFT")
-    help:SetText("Syntax: [word=x] [contains=x] [pattern=lua] [icon=N] [caps=N] [len=N] [link=any|item] [channel=trade] combined with and / or / not / (...)")
+    help:SetText("Syntax: [word=x] [contains=x] [pattern=lua] [icon=N] [caps=N] [len=N] [link=any|item] [channel=trade] with and / or / not / (...)")
 
-    dlg.actionCheck = CreateCheckbox(dlg, "Also add sender to addon ignore list on match (never uses native 50 slots)", nil)
+    dlg.actionCheck = CreateCheckbox(dlg, "Also ignore sender (addon list only, never native 50 slots)", nil)
     dlg.actionCheck:SetPoint("TOPLEFT", help, "BOTTOMLEFT", -2, -10)
 
     dlg.statusText = dlg:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -294,15 +255,11 @@ function UI:EnsureNoteDialog()
     if self.noteDialog then
         return self.noteDialog
     end
-    local dlg = CreateFrame("Frame", "MansaberToolsManagementNoteDialog", UIParent, "BackdropTemplate")
-    dlg:SetSize(380, 202)
+    local dlg = ns.CreateWindow("MansaberToolsManagementNoteDialog", 380, 202, {
+        strata = "DIALOG",
+        chrome = "compact",
+    })
     dlg:SetPoint("CENTER")
-    dlg:SetFrameStrata("DIALOG")
-    dlg:SetBackdrop(BACKDROP)
-    dlg:SetBackdropColor(0.08, 0.09, 0.12, 0.96)
-    dlg:SetBackdropBorderColor(0.45, 0.65, 0.85, 0.95)
-    dlg:EnableMouse(true)
-    dlg:Hide()
     ns.Controller:TrackWindow(dlg)
 
     dlg.title = dlg:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -313,12 +270,17 @@ function UI:EnsureNoteDialog()
 
     dlg.expiryLabel = dlg:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     dlg.expiryLabel:SetPoint("TOPLEFT", 16, -84)
-    dlg.daysEdit = CreateEditBox(dlg, 70, 22)
+    dlg.daysEdit = CreateEditBox(dlg, 64, 22)
     dlg.daysEdit:SetPoint("TOPRIGHT", -18, -78)
+    local daysLbl = dlg:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    daysLbl:SetPoint("RIGHT", dlg.daysEdit, "LEFT", -8, 0)
+    daysLbl:SetText("Days:")
     dlg.expiryHelp = dlg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     dlg.expiryHelp:SetPoint("TOPLEFT", 16, -112)
+    dlg.expiryHelp:SetWidth(348)
+    dlg.expiryHelp:SetJustifyH("LEFT")
 
-    dlg.dayBtn = CreateSmallButton(dlg, 76, 24, "1 day")
+    dlg.dayBtn = CreateSmallButton(dlg, 72, 24, "1 Day")
     dlg.dayBtn:SetPoint("BOTTOMLEFT", 14, 14)
     dlg.dayBtn:SetScript("OnClick", function() dlg.daysEdit:SetText("1") end)
     local saveBtn = CreateSmallButton(dlg, 80, 24, "Save")
@@ -365,9 +327,9 @@ function UI:ShowNoteDialog(kind, targetName, currentNote, afterClose)
     dlg.title:SetText("Edit " .. tostring(targetName))
     local rec = currentDecision(kind, targetName)
     dlg._decision, dlg._afterClose = rec, afterClose
-    dlg.expiryLabel:SetText("Expiry: " .. ns.FormatExpiry(rec and rec.expiresAt) .. "     Set days from now:")
+    dlg.expiryLabel:SetText("Expiry: " .. ns.FormatExpiry(rec and rec.expiresAt))
     dlg.daysEdit:SetText("")
-    dlg.expiryHelp:SetText("Leave blank to keep the current expiry. Use 0 for never.")
+    dlg.expiryHelp:SetText("Leave blank to keep expiry, or enter 0 for never.")
     dlg.noteEdit:SetText(currentNote or "")
     dlg:Show()
 end
@@ -424,7 +386,7 @@ local function BuildPlayersTab(parent)
     p.nativeStatus = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     p.nativeStatus:SetPoint("TOPLEFT", 10, -38)
 
-    local syncBtn = CreateSmallButton(p, 84, 20, "Sync Native")
+    local syncBtn = CreateSmallButton(p, 96, 20, "Sync Native")
     syncBtn:SetPoint("TOPRIGHT", -10, -34)
     syncBtn:SetScript("OnClick", function()
         local pushed, imported = ns.IgnoreDB:SyncWithNative()
@@ -446,7 +408,7 @@ function UI:RefreshPlayersTab()
     local used, cap = ns.IgnoreDB:GetNativeUsage()
     local syncOn = ns.ignore.settings.syncNativeIgnores
     p.nativeStatus:SetText(string.format(
-        "Blizzard Native Ignore List: %d / %d slots (%s — manual player ignores only; guild ignores never use native slots)",
+        "Native Ignore List: %d / %d slots (%s · manual players only)",
         used, cap, syncOn and "Sync ON" or "Sync OFF"
     ))
 
@@ -477,13 +439,13 @@ function UI:RefreshPlayersTab()
 
             row.noteText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             row.noteText:SetPoint("LEFT", row.expText, "RIGHT", 6, 0)
-            row.noteText:SetWidth(218)
+            row.noteText:SetWidth(208)
             row.noteText:SetJustifyH("LEFT")
 
-            row.editBtn = CreateSmallButton(row, 48, 20, "Edit")
-            row.editBtn:SetPoint("RIGHT", -64, 0)
+            row.editBtn = CreateSmallButton(row, 50, 20, "Edit")
+            row.editBtn:SetPoint("RIGHT", -70, 0)
 
-            row.delBtn = CreateSmallButton(row, 58, 20, "Remove")
+            row.delBtn = CreateSmallButton(row, 64, 20, "Remove")
             row.delBtn:SetPoint("RIGHT", -2, 0)
         end
 
@@ -520,14 +482,14 @@ local function BuildGuildsTab(parent)
     local p = CreateFrame("Frame", nil, parent)
     p:SetAllPoints()
 
-    p.ignoredModeBtn = CreateSmallButton(p, 130, 22, "Ignored Guilds")
+    p.ignoredModeBtn = CreateSmallButton(p, 126, 22, "Ignored")
     p.ignoredModeBtn:SetPoint("TOPLEFT", 10, -8)
     p.ignoredModeBtn:SetScript("OnClick", function()
         UI.guildSubMode = "ignored"
         UI:RefreshGuildsTab()
     end)
 
-    p.whitelistModeBtn = CreateSmallButton(p, 115, 22, "Whitelist")
+    p.whitelistModeBtn = CreateSmallButton(p, 126, 22, "Whitelist")
     p.whitelistModeBtn:SetPoint("LEFT", p.ignoredModeBtn, "RIGHT", 6, 0)
     p.whitelistModeBtn:SetScript("OnClick", function()
         UI.guildSubMode = "whitelist"
@@ -548,17 +510,17 @@ local function BuildGuildsTab(parent)
     addLbl:SetPoint("TOPLEFT", 10, -38)
     addLbl:SetText("Guild:")
 
-    p.addGuildBox = CreateEditBox(p, 200, 20)
+    p.addGuildBox = CreateEditBox(p, 194, 20)
     p.addGuildBox:SetPoint("LEFT", addLbl, "RIGHT", 6, 0)
 
     local noteLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     noteLbl:SetPoint("LEFT", p.addGuildBox, "RIGHT", 10, 0)
     noteLbl:SetText("Note:")
 
-    p.addNoteBox = CreateEditBox(p, 175, 20)
+    p.addNoteBox = CreateEditBox(p, 168, 20)
     p.addNoteBox:SetPoint("LEFT", noteLbl, "RIGHT", 6, 0)
 
-    local addIgnoreBtn = CreateSmallButton(p, 96, 22, "Ignore Guild")
+    local addIgnoreBtn = CreateSmallButton(p, 100, 22, "Ignore Guild")
     addIgnoreBtn:SetPoint("LEFT", p.addNoteBox, "RIGHT", 8, 0)
     addIgnoreBtn:SetScript("OnClick", function()
         local g = strtrim(p.addGuildBox:GetText() or "")
@@ -574,7 +536,7 @@ local function BuildGuildsTab(parent)
         UI:RefreshAll()
     end)
 
-    local addWlBtn = CreateSmallButton(p, 80, 22, "Whitelist")
+    local addWlBtn = CreateSmallButton(p, 86, 22, "Whitelist")
     addWlBtn:SetPoint("LEFT", addIgnoreBtn, "RIGHT", 6, 0)
     addWlBtn:SetScript("OnClick", function()
         local g = strtrim(p.addGuildBox:GetText() or "")
@@ -597,7 +559,7 @@ function UI:RefreshGuildsTab()
     if not p or not ns.ignore then
         return
     end
-    p.ignoredModeBtn:SetText(string.format("Ignored Guilds (%d)", ns.IgnoreDB:GetGuildCount()))
+    p.ignoredModeBtn:SetText(string.format("Ignored (%d)", ns.IgnoreDB:GetGuildCount()))
     p.whitelistModeBtn:SetText(string.format("Whitelist (%d)", ns.IgnoreDB:GetWhitelistCount()))
     SetActiveTabButtonStyle(p.ignoredModeBtn, self.guildSubMode == "ignored")
     SetActiveTabButtonStyle(p.whitelistModeBtn, self.guildSubMode == "whitelist")
@@ -629,15 +591,15 @@ function UI:RefreshGuildsTab()
 
             row.reasonText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             row.reasonText:SetPoint("LEFT", row.membersText, "RIGHT", 6, 0)
-            row.reasonText:SetWidth(202)
+            row.reasonText:SetWidth(186)
             row.reasonText:SetJustifyH("LEFT")
 
-            row.editBtn = CreateSmallButton(row, 48, 20, "Edit")
-            row.editBtn:SetPoint("RIGHT", -136, 0)
-            row.btn1 = CreateSmallButton(row, 68, 20, "Whitelist")
-            row.btn1:SetPoint("RIGHT", -64, 0)
+            row.editBtn = CreateSmallButton(row, 50, 20, "Edit")
+            row.editBtn:SetPoint("RIGHT", -150, 0)
+            row.btn1 = CreateSmallButton(row, 76, 20, "Whitelist")
+            row.btn1:SetPoint("RIGHT", -70, 0)
 
-            row.btn2 = CreateSmallButton(row, 58, 20, "Remove")
+            row.btn2 = CreateSmallButton(row, 64, 20, "Remove")
             row.btn2:SetPoint("RIGHT", -2, 0)
         end
 
@@ -718,13 +680,13 @@ local function BuildSpamTab(parent)
     local p = CreateFrame("Frame", nil, parent)
     p:SetAllPoints()
 
-    local newBtn = CreateSmallButton(p, 96, 22, "+ New Filter")
+    local newBtn = CreateSmallButton(p, 104, 22, "+ New Filter")
     newBtn:SetPoint("TOPLEFT", 10, -8)
     newBtn:SetScript("OnClick", function()
         UI:ShowRuleDialog("spam", nil)
     end)
 
-    local resetBtn = CreateSmallButton(p, 108, 22, "Reset Defaults")
+    local resetBtn = CreateSmallButton(p, 116, 22, "Reset Defaults")
     resetBtn:SetPoint("LEFT", newBtn, "RIGHT", 6, 0)
     resetBtn:SetScript("OnClick", function()
         ns.FilterEngine:ResetDefaultSpamFilters()
@@ -864,14 +826,14 @@ local function BuildScannerTab(parent)
     modeLbl:SetPoint("LEFT", p.enableCb.label, "RIGHT", 18, 0)
     modeLbl:SetText("Mode:")
 
-    p.autoModeBtn = CreateSmallButton(p, 86, 20, "Auto-Ignore")
+    p.autoModeBtn = CreateSmallButton(p, 96, 20, "Auto-Ignore")
     p.autoModeBtn:SetPoint("LEFT", modeLbl, "RIGHT", 6, 0)
     p.autoModeBtn:SetScript("OnClick", function()
         ns.ignore.settings.recruitScanner.mode = "auto"
         UI:RefreshScannerTab()
     end)
 
-    p.reviewModeBtn = CreateSmallButton(p, 96, 20, "Review Queue")
+    p.reviewModeBtn = CreateSmallButton(p, 108, 20, "Review Queue")
     p.reviewModeBtn:SetPoint("LEFT", p.autoModeBtn, "RIGHT", 4, 0)
     p.reviewModeBtn:SetScript("OnClick", function()
         ns.ignore.settings.recruitScanner.mode = "review"
@@ -896,10 +858,10 @@ local function BuildScannerTab(parent)
 
     -- Scanner sub-tabs
     local subDefs = {
-        { key = "audit", label = "Audit & Queue", w = 128 },
+        { key = "audit", label = "Audit & Queue", w = 142 },
         { key = "language", label = "Languages", w = 100 },
-        { key = "presets", label = "Presets & Flood", w = 120 },
-        { key = "rules", label = "Custom Rules", w = 110 },
+        { key = "presets", label = "Presets & Flood", w = 124 },
+        { key = "rules", label = "Custom Rules", w = 112 },
     }
     local prevBtn = nil
     for _, sd in ipairs(subDefs) do
@@ -925,19 +887,19 @@ local function BuildScannerTab(parent)
     local auditPanel = CreateFrame("Frame", nil, subArea)
     auditPanel:SetAllPoints()
 
-    auditPanel.fAll = CreateSmallButton(auditPanel, 58, 20, "All")
+    auditPanel.fAll = CreateSmallButton(auditPanel, 54, 20, "All")
     auditPanel.fAll:SetPoint("TOPLEFT", 0, 0)
     auditPanel.fAll:SetScript("OnClick", function() UI.auditFilter = "all"; UI:RefreshScannerTab() end)
 
-    auditPanel.fQueued = CreateSmallButton(auditPanel, 90, 20, "Queued")
+    auditPanel.fQueued = CreateSmallButton(auditPanel, 98, 20, "Queued")
     auditPanel.fQueued:SetPoint("LEFT", auditPanel.fAll, "RIGHT", 4, 0)
     auditPanel.fQueued:SetScript("OnClick", function() UI.auditFilter = "queued"; UI:RefreshScannerTab() end)
 
-    auditPanel.fIgnored = CreateSmallButton(auditPanel, 80, 20, "Ignored")
+    auditPanel.fIgnored = CreateSmallButton(auditPanel, 76, 20, "Ignored")
     auditPanel.fIgnored:SetPoint("LEFT", auditPanel.fQueued, "RIGHT", 4, 0)
     auditPanel.fIgnored:SetScript("OnClick", function() UI.auditFilter = "ignored"; UI:RefreshScannerTab() end)
 
-    local clearLogBtn = CreateSmallButton(auditPanel, 80, 20, "Clear Log")
+    local clearLogBtn = CreateSmallButton(auditPanel, 86, 20, "Clear Log")
     clearLogBtn:SetPoint("TOPRIGHT", 0, 0)
     clearLogBtn:SetScript("OnClick", function()
         ns.RecruitScanner:ClearAuditLog()
@@ -957,14 +919,14 @@ local function BuildScannerTab(parent)
     end)
     langPanel.enableCb:SetPoint("TOPLEFT", 12, -10)
 
-    langPanel.blockModeBtn = CreateSmallButton(langPanel, 130, 22, "Blocklist Mode")
+    langPanel.blockModeBtn = CreateSmallButton(langPanel, 108, 22, "Blocklist")
     langPanel.blockModeBtn:SetPoint("TOPLEFT", 14, -40)
     langPanel.blockModeBtn:SetScript("OnClick", function()
         ns.ignore.settings.recruitScanner.language.mode = "blocklist"
         UI:RefreshScannerTab()
     end)
 
-    langPanel.allowModeBtn = CreateSmallButton(langPanel, 130, 22, "Allowlist Mode")
+    langPanel.allowModeBtn = CreateSmallButton(langPanel, 108, 22, "Allowlist")
     langPanel.allowModeBtn:SetPoint("LEFT", langPanel.blockModeBtn, "RIGHT", 6, 0)
     langPanel.allowModeBtn:SetScript("OnClick", function()
         ns.ignore.settings.recruitScanner.language.mode = "allowlist"
@@ -978,7 +940,7 @@ local function BuildScannerTab(parent)
         UI:RefreshScannerTab()
     end)
 
-    langPanel.confPossibleBtn = CreateSmallButton(langPanel, 118, 22, "Broad (Possible)")
+    langPanel.confPossibleBtn = CreateSmallButton(langPanel, 126, 22, "Broad (Possible)")
     langPanel.confPossibleBtn:SetPoint("LEFT", langPanel.confStrongBtn, "RIGHT", 4, 0)
     langPanel.confPossibleBtn:SetScript("OnClick", function()
         ns.ignore.settings.recruitScanner.language.minConfidence = "POSSIBLE"
@@ -1015,22 +977,22 @@ local function BuildScannerTab(parent)
     pHdr:SetPoint("TOPLEFT", 14, -12)
     pHdr:SetText("Recruitment Content Presets")
 
-    presetPanel.cbGdkp = CreateCheckbox(presetPanel, "Auto-ignore GDKP / Paid Boost / Carry guilds", function(v)
+    presetPanel.cbGdkp = CreateCheckbox(presetPanel, "GDKP, paid boost, and carry guilds", function(v)
         ns.ignore.settings.recruitScanner.presets.gdkpBoost = v
     end)
     presetPanel.cbGdkp:SetPoint("TOPLEFT", 14, -36)
 
-    presetPanel.cbMass = CreateCheckbox(presetPanel, "Auto-ignore Mass-Invite / 'Everyone Welcome' social cesspool ads", function(v)
+    presetPanel.cbMass = CreateCheckbox(presetPanel, "Mass-invite / 'Everyone Welcome' social ads", function(v)
         ns.ignore.settings.recruitScanner.presets.massInvite = v
     end)
     presetPanel.cbMass:SetPoint("TOPLEFT", 14, -64)
 
-    presetPanel.cbDiscord = CreateCheckbox(presetPanel, "Auto-ignore recruitment ads containing Discord invites or external URLs", function(v)
+    presetPanel.cbDiscord = CreateCheckbox(presetPanel, "Ads containing Discord invites or external URLs", function(v)
         ns.ignore.settings.recruitScanner.presets.discordUrl = v
     end)
     presetPanel.cbDiscord:SetPoint("TOPLEFT", 14, -92)
 
-    presetPanel.cbFormat = CreateCheckbox(presetPanel, "Auto-ignore Excessive ALL-CAPS (65%+), Raid Icon Spam (4+), or Symbol Walls", function(v)
+    presetPanel.cbFormat = CreateCheckbox(presetPanel, "Excessive ALL-CAPS (65%+), icon spam (4+), or symbol walls", function(v)
         ns.ignore.settings.recruitScanner.presets.formattingSpam = v
     end)
     presetPanel.cbFormat:SetPoint("TOPLEFT", 14, -120)
@@ -1086,7 +1048,7 @@ local function BuildScannerTab(parent)
     local rulesPanel = CreateFrame("Frame", nil, subArea)
     rulesPanel:SetAllPoints()
 
-    local newRuleBtn = CreateSmallButton(rulesPanel, 128, 22, "+ New Guild Rule")
+    local newRuleBtn = CreateSmallButton(rulesPanel, 108, 22, "+ New Rule")
     newRuleBtn:SetPoint("TOPLEFT", 0, 0)
     newRuleBtn:SetScript("OnClick", function()
         UI:ShowRuleDialog("recruit", nil)
@@ -1094,7 +1056,7 @@ local function BuildScannerTab(parent)
 
     local ruleInfo = rulesPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ruleInfo:SetPoint("LEFT", newRuleBtn, "RIGHT", 10, 0)
-    ruleInfo:SetText("Any recruitment ad matching an enabled rule auto-ignores (or queues) that guild.")
+    ruleInfo:SetText("Matching recruitment ads auto-ignore or queue the guild.")
 
     rulesPanel.list = CreateScrollContainer(rulesPanel, 704, 310)
     rulesPanel.list:SetPoint("TOPLEFT", 0, -28)
@@ -1158,15 +1120,15 @@ function UI:RefreshScannerTab()
 
                 row.reasonText = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
                 row.reasonText:SetPoint("LEFT", row.statusText, "RIGHT", 4, 0)
-                row.reasonText:SetWidth(218)
+                row.reasonText:SetWidth(202)
                 row.reasonText:SetJustifyH("LEFT")
 
-                row.dismiss = CreateSmallButton(row, 58, 20, "Dismiss")
-                row.dismiss:SetPoint("RIGHT", -146, 0)
-                row.act1 = CreateSmallButton(row, 68, 20, "Undo")
-                row.act1:SetPoint("RIGHT", -74, 0)
+                row.dismiss = CreateSmallButton(row, 64, 20, "Dismiss")
+                row.dismiss:SetPoint("RIGHT", -150, 0)
+                row.act1 = CreateSmallButton(row, 64, 20, "Undo")
+                row.act1:SetPoint("RIGHT", -82, 0)
 
-                row.act2 = CreateSmallButton(row, 68, 20, "Whitelist")
+                row.act2 = CreateSmallButton(row, 76, 20, "Whitelist")
                 row.act2:SetPoint("RIGHT", -2, 0)
             end
 
@@ -1250,12 +1212,12 @@ function UI:RefreshScannerTab()
         SetActiveTabButtonStyle(lp.confPossibleBtn, lcfg.minConfidence == "POSSIBLE")
 
         if lcfg.mode == "allowlist" then
-            lp.modeHelp:SetText("Allowlist Mode: Check the languages you WANT to allow. Any guild confidently detected in an unchecked language is auto-ignored (neutral/unclear ads are left alone).")
+            lp.modeHelp:SetText("Allowlist: Check languages to allow. Guilds detected in unchecked languages are auto-ignored.")
             for code, cb in pairs(self._langCheckboxes) do
                 cb:SetChecked(lcfg.allowed[code] == true)
             end
         else
-            lp.modeHelp:SetText("Blocklist Mode: Check each language or script you want to auto-ignore when detected in guild recruitment posts.")
+            lp.modeHelp:SetText("Blocklist: Check languages or scripts to auto-ignore in guild recruitment ads.")
             for code, cb in pairs(self._langCheckboxes) do
                 cb:SetChecked(lcfg.blocked[code] == true)
             end
@@ -1338,28 +1300,18 @@ function UI:EnsureFrame()
         return self.frame
     end
 
-    local f = CreateFrame("Frame", "MansaberToolsManagementMainFrame", UIParent, "BackdropTemplate")
-    f:SetSize(724, 520)
-    f:SetFrameStrata("HIGH")
-    f:SetBackdrop(BACKDROP)
-    f:SetBackdropColor(0.06, 0.07, 0.09, 0.95)
-    f:SetBackdropBorderColor(0.35, 0.42, 0.52, 0.95)
-    f:EnableMouse(true)
-    f:SetMovable(true)
-    f:SetClampedToScreen(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", function(selfFrame)
-        selfFrame:StopMovingOrSizing()
-        if ns.ignore and ns.db.ui.management then
-            local pt, _, relPt, x, y = selfFrame:GetPoint()
-            ns.db.ui.management.point = pt
-            ns.db.ui.management.relativePoint = relPt
-            ns.db.ui.management.x = x
-            ns.db.ui.management.y = y
-        end
-    end)
-    f:Hide()
+    local f = ns.CreateWindow("MansaberToolsManagementMainFrame", 724, 520, {
+        strata = "HIGH",
+        onDragStop = function(selfFrame)
+            if ns.ignore and ns.db.ui.management then
+                local pt, _, relPt, x, y = selfFrame:GetPoint()
+                ns.db.ui.management.point = pt
+                ns.db.ui.management.relativePoint = relPt
+                ns.db.ui.management.x = x
+                ns.db.ui.management.y = y
+            end
+        end,
+    })
     ns.Controller:TrackWindow(f)
 
     if UISpecialFrames then
@@ -1374,7 +1326,7 @@ function UI:EnsureFrame()
     -- Header
     f.titleText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     f.titleText:SetPoint("TOPLEFT", 14, -12)
-    f.titleText:SetText("|cff4fc3f7Mansaber Tools|r |cff888888v" .. tostring(ns.version) .. "|r")
+    f.titleText:SetText("|cffffd147Mansaber Tools|r |cff8fa6c9· Ignore|r")
 
     f.summaryText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.summaryText:SetPoint("TOPRIGHT", -38, -16)
@@ -1387,10 +1339,10 @@ function UI:EnsureFrame()
 
     -- Tab bar
     local tabDefs = {
-        { key = "players", label = "Players", w = 112 },
-        { key = "guilds", label = "Guilds", w = 112 },
-        { key = "spam", label = "Spam Filters", w = 124 },
-        { key = "scanner", label = "Recruit Scanner", w = 160 },
+        { key = "players", label = "Players", w = 104 },
+        { key = "guilds", label = "Guilds", w = 104 },
+        { key = "spam", label = "Spam Filters", w = 116 },
+        { key = "scanner", label = "Recruit Scanner", w = 156 },
     }
     local prevTab = nil
     for _, td in ipairs(tabDefs) do
@@ -1407,11 +1359,15 @@ function UI:EnsureFrame()
         prevTab = btn
     end
 
-    local settingsBtn = CreateSmallButton(f, 96, 24, "Settings")
+    local settingsBtn = CreateSmallButton(f, 86, 24, "Settings")
     settingsBtn:SetPoint("TOPRIGHT", -12, -40)
     settingsBtn:SetScript("OnClick", function()
         if ns.SettingsUI then ns.SettingsUI:Show("ignore") end
     end)
+
+    local hdrRule = ns.CreateDivider(f, 0.65)
+    hdrRule:SetPoint("TOPLEFT", 10, -68)
+    hdrRule:SetPoint("TOPRIGHT", -10, -68)
 
     -- Content container
     local body = CreateFrame("Frame", nil, f)

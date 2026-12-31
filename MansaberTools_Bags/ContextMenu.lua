@@ -84,14 +84,10 @@ function CM:EnsureFrame()
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
-    f:SetBackdrop(ns.Backdrop and ns.Backdrop.window or {
-        bgFile = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 14,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    f:SetBackdropColor(0.06, 0.08, 0.12, 0.98)
-    f:SetBackdropBorderColor(0.31, 0.76, 0.97, 0.95)
+    f:SetBackdrop(ns.Backdrop.window)
+    f:SetBackdropColor(ns.Palette.popup[1], ns.Palette.popup[2], ns.Palette.popup[3], ns.Palette.popup[4])
+    f:SetBackdropBorderColor(ns.Palette.border[1], ns.Palette.border[2], ns.Palette.border[3], ns.Palette.border[4])
+    ns.DecorateWindow(f, { chrome = "compact", cornerSize = 26 })
     f:Hide()
 
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -100,10 +96,7 @@ function CM:EnsureFrame()
     title:SetJustifyH("LEFT")
     self.titleText = title
 
-    local rule = f:CreateTexture(nil, "ARTWORK")
-    rule:SetTexture("Interface\\Buttons\\WHITE8x8")
-    rule:SetVertexColor(0.28, 0.36, 0.48, 0.8)
-    rule:SetHeight(1)
+    local rule = ns.CreateDivider(f, 0.72)
     rule:SetPoint("TOPLEFT", PAD, -(PAD + 18))
     rule:SetPoint("TOPRIGHT", -PAD, -(PAD + 18))
 
@@ -111,7 +104,7 @@ function CM:EnsureFrame()
     footer:SetPoint("BOTTOMLEFT", PAD + 2, 7)
     footer:SetPoint("BOTTOMRIGHT", -(PAD + 2), 7)
     footer:SetJustifyH("LEFT")
-    footer:SetText("|cff4fc3f7A|r Select · |cff4fc3f7B|r Back")
+    footer:SetText("|cffffd147A|r Select · |cffffd147B|r Back")
     self.footerText = footer
 
     self.frame = f
@@ -129,7 +122,7 @@ function CM:AcquireRow(i)
     local hl = row:CreateTexture(nil, "BACKGROUND")
     hl:SetAllPoints(row)
     hl:SetTexture("Interface\\Buttons\\WHITE8x8")
-    hl:SetVertexColor(0.22, 0.48, 0.68, 0.55)
+    hl:SetVertexColor(0.14, 0.32, 0.58, 0.75)
     hl:Hide()
     row._hl = hl
 

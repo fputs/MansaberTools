@@ -175,6 +175,7 @@ local function installGlobals()
         if k == "SetBackdropBorderColor" then return function(self, r, g, b, a) self._borderColor = { r, g, b, a } end end
         if k == "SetColorTexture" then return function(self, r, g, b, a) self._colorTex = { r, g, b, a } end end
         if k == "SetTexture" then return function(self, tex) self._texture = tex end end
+        if k == "SetTexCoord" then return function(self, ...) self._texCoords = { ... } end end
         if k == "RegisterForClicks" then return function(self, ...) self._clicks = { ... } end end
         if k == "SetDrawSwipe" then return function(self, v) self._drawSwipe = v == true end end
         if k == "SetDrawEdge" then return function(self, v) self._drawEdge = v == true end end

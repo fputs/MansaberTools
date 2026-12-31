@@ -407,7 +407,51 @@ local function recordSeen(seenIDs, aura)
     return false
 end
 
-function Auras.UpdateDefensives(btn, unit, cfg)
+local function isDefensiveDurationPlausible(aura)
+    if not aura then return false end
+    local dur = aura.duration
+    if dur ~= nil and not ns.IsSecret(dur) and type(dur) == "number" then
+        -- Real defensive cooldowns are temporary buffs (never permanent 0s tracking/auras
+        -- or > 3 min long-duration buffs like Mark of the Wild / Fortitude / Blessings).
+        if dur <= 0 or dur > 180 then
+            return false
+        end
+    end
+    return true
+end
+
+local function isUnitVisibleForSecretDefensives(unit)
+    if UnitIsVisible then
+        local vis = ns.Read(UnitIsVisible, unit)
+        if vis == false then
+            return false
+        end
+    end
+    return true
+end
+
+local function classifyFilterDefensive(aura, filterKind, inCombat, allowSecretFilter)
+    if not aura then return nil end
+    if not isDefensiveDurationPlausible(aura) then
+        return nil
+    end
+    -- Whenever aura.name is readable (non-secret), verify against the defensive catalog so
+    -- over-broad/out-of-range C-side filter matches (e.g. Find Herbs, Mark of the Wild,
+    -- Fortitude, Blessings on Forever 16001) never appear in the defensives slot.
+    if aura.name ~= nil and not ns.IsSecret(aura.name) then
+        return Spells.ClassifyDefensiveName(aura.name)
+    end
+    if inCombat and allowSecretFilter then
+        return filterKind
+    end
+    return nil
+end
+
+function Auras.UpdateDefensives(btn, unit, inCombat, cfg)
+    if type(inCombat) == "table" and cfg == nil then
+        cfg = inCombat
+        inCombat = false
+    end
     local slots = btn and btn.defIcons
     if not slots then return 0 end
     if not (cfg and cfg.showDefensives) or not unit then
@@ -418,13 +462,16 @@ function Auras.UpdateDefensives(btn, unit, cfg)
     local maxDefs = #slots
     local seenIDs = {}
     local collected = {}
+    local allowSecretFilter = isUnitVisibleForSecretDefensives(unit)
 
     -- 1. External defensives (Ironbark, Pain Suppression, Blessing of Protection, etc.)
     local externals = Auras.Fetch(unit, "HELPFUL|EXTERNAL_DEFENSIVE", maxDefs)
     for i = 1, #externals do
         local aura = externals[i]
-        if not recordSeen(seenIDs, aura) then
-            collected[#collected + 1] = { aura = aura, kind = "external" }
+        local kind = classifyFilterDefensive(aura, "external", inCombat, allowSecretFilter)
+        if kind and not recordSeen(seenIDs, aura) then
+            collected[#collected + 1] = { aura = aura, kind = kind }
+            if #collected >= maxDefs then break end
         end
     end
 
@@ -433,8 +480,9 @@ function Auras.UpdateDefensives(btn, unit, cfg)
         local personals = Auras.Fetch(unit, "HELPFUL|BIG_DEFENSIVE", maxDefs)
         for i = 1, #personals do
             local aura = personals[i]
-            if not recordSeen(seenIDs, aura) then
-                collected[#collected + 1] = { aura = aura, kind = "personal" }
+            local kind = classifyFilterDefensive(aura, "personal", inCombat, allowSecretFilter)
+            if kind and not recordSeen(seenIDs, aura) then
+                collected[#collected + 1] = { aura = aura, kind = kind }
                 if #collected >= maxDefs then break end
             end
         end
@@ -446,7 +494,7 @@ function Auras.UpdateDefensives(btn, unit, cfg)
         for i = 1, #helpful do
             local aura = helpful[i]
             local kind = Spells.ClassifyDefensiveName(aura.name)
-            if kind and not recordSeen(seenIDs, aura) then
+            if kind and isDefensiveDurationPlausible(aura) and not recordSeen(seenIDs, aura) then
                 collected[#collected + 1] = { aura = aura, kind = kind }
                 if #collected >= maxDefs then break end
             end
@@ -539,7 +587,7 @@ end
 function Auras.UpdateUnit(btn, unit, inCombat, cfg)
     Auras.UpdateHoTs(btn, unit, inCombat, cfg)
     Auras.UpdateBuffs(btn, unit, inCombat, cfg)
-    Auras.UpdateDefensives(btn, unit, cfg)
+    Auras.UpdateDefensives(btn, unit, inCombat, cfg)
     local _, hasDispellable, dispelColor = Auras.UpdateDebuffs(btn, unit, cfg)
     return hasDispellable, dispelColor
 end

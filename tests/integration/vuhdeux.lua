@@ -16,6 +16,8 @@ do
     eq(ns.db.vuhdeux.hideBuffsInCombat, true)
     eq(ns.db.vuhdeux.showDefensives, true)
     eq(ns.db.vuhdeux.debuffMode, "dispellable")
+    eq(ns.db.vuhdeux.powerBarMode, "mana")
+    eq(ns.db.vuhdeux.schemaVersion, 2)
 
     -- Confirm mouse-and-keyboard only: zero gamepad handlers, routes, or TrackWindow registration
     assert(ns.Controller._gamepadHandlers["vuhdeux"] == nil, "must not register gamepad handler")
@@ -804,6 +806,218 @@ do
     buffPanel.rows[2]:GetScript("OnClick")(buffPanel.rows[2], "LeftButton")
     eq(ns.VuhDeux.Spells.GetWatchedBuffGroups(ns.db.vuhdeux)[1].key, "thorns", "Thorns moved to slot 1")
     eq(ns.VuhDeux.Spells.GetWatchedBuffGroups(ns.db.vuhdeux)[2].key, "motw", "MotW moved to slot 2")
+    ns.SettingsUI:Hide()
+    assert(#H.errors == 0)
+end
+
+-- === 10. Mana / Power bars: all mana classes shown by default, non-mana hidden, Bear/Cat Druid, migration & Settings ===
+do
+    -- Legacy SavedVariables with old default powerBarMode="healers" (no schemaVersion) migrates to "mana"
+    local migOld = H.load({
+        dbVersion = 5,
+        vuhdeux = { powerBarMode = "healers" },
+    }, nil, nil, { "MansaberTools_VuhDeux" })
+    eq(migOld.db.vuhdeux.powerBarMode, "mana", "legacy healers default upgrades to mana")
+    eq(migOld.db.vuhdeux.schemaVersion, 2)
+
+    -- Explicit schemaVersion=2 preserves intentional "healers" choice across reloads
+    local keepHealers = H.load({
+        dbVersion = 5,
+        vuhdeux = { schemaVersion = 2, powerBarMode = "healers" },
+    }, nil, nil, { "MansaberTools_VuhDeux" })
+    eq(keepHealers.db.vuhdeux.powerBarMode, "healers", "explicit healers selection preserved")
+
+    -- Existing "all" or "off" choices are never overwritten by migration
+    local keepAll = H.load({
+        dbVersion = 5,
+        vuhdeux = { powerBarMode = "all" },
+    }, nil, nil, { "MansaberTools_VuhDeux" })
+    eq(keepAll.db.vuhdeux.powerBarMode, "all")
+
+    -- Mixed party & raid classes in default "mana" mode
+    local ns = H.load(nil, function()
+        H.groupSize = 8
+        H.inRaid = true
+        H.units["raid1"] = { first = "Thorin", class = "WARRIOR", role = "TANK", hp = 80, maxHP = 100, power = 40, maxPower = 100, powerType = 1 }
+        H.units["raid2"] = { first = "Vex", class = "ROGUE", role = "DAMAGER", hp = 90, maxHP = 100, power = 70, maxPower = 100, powerType = 3 }
+        H.units["raid3"] = { first = "Kaelen", class = "MAGE", role = "DAMAGER", hp = 70, maxHP = 100, powers = { [0] = 2400 }, maxPowers = { [0] = 4000 }, powerType = 0 }
+        H.units["raid4"] = { first = "Aela", class = "HUNTER", role = "DAMAGER", hp = 85, maxHP = 100, powers = { [0] = 1800 }, maxPowers = { [0] = 3000 }, powerType = 0 }
+        H.units["raid5"] = { first = "Bram", class = "PALADIN", role = "TANK", hp = 75, maxHP = 100, powers = { [0] = 1500 }, maxPowers = { [0] = 2500 }, powerType = 0 }
+        H.units["raid6"] = { first = "Lyra", class = "DRUID", role = "TANK", hp = 92, maxHP = 100, power = 55, maxPower = 100, powers = { [0] = 1600, [1] = 55 }, maxPowers = { [0] = 3200, [1] = 100 }, powerType = 1 }
+        H.units["raid7"] = { first = "Seraph", class = "PRIEST", role = "HEALER", hp = 95, maxHP = 100, powers = { [0] = H.secret(2100) }, maxPowers = { [0] = H.secret(3000) }, powerType = 0 }
+        H.units["raid8"] = { first = "Nyx", class = "WARLOCK", role = "DAMAGER", hp = 60, maxHP = 100, powers = { [0] = 1200 }, maxPowers = { [0] = 2400 }, powerType = 0 }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local btns = {}
+    for i = 1, 5 do
+        btns[i] = H.spawnHeaderUnit(F.raidHeaders[1], i, "raid" .. i)
+    end
+    for i = 6, 8 do
+        btns[i] = H.spawnHeaderUnit(F.raidHeaders[2], i - 5, "raid" .. i)
+    end
+    F:ApplyLayout()
+
+    -- Warrior & Rogue have NO mana bar, and their healthBar fills the bottom cleanly (y=1)
+    assert(not btns[1].powerBar:IsShown(), "Warrior has no mana bar in mana mode")
+    eq(btns[1].healthBar._points[2].y, 1, "Warrior healthBar fills full height when power bar hidden")
+    assert(not btns[2].powerBar:IsShown(), "Rogue has no mana bar in mana mode")
+    eq(btns[2].healthBar._points[2].y, 1, "Rogue healthBar fills full height when power bar hidden")
+
+    -- Mage, Hunter (Classic/Forever mana), Paladin tank, Bear Druid, Priest (secret), Warlock ALL show blue mana bars!
+    for _, idx in ipairs({ 3, 4, 5, 6, 7, 8 }) do
+        assert(btns[idx].powerBar:IsShown(), "raid" .. idx .. " should show mana bar in mana mode")
+        eq(btns[idx].healthBar._points[2].y, 6, "raid" .. idx .. " healthBar leaves room for mana bar")
+        eq(btns[idx].powerBar._barColor[3], 0.92, "raid" .. idx .. " uses mana blue color")
+    end
+    -- Bear-form Druid tank specifically displays Mana (1600 / 3200), NOT Rage (55 / 100)
+    eq(btns[6].powerBar._maxVal, 3200, "Bear Druid shows max mana")
+    eq(btns[6].powerBar:GetValue(), 1600, "Bear Druid shows current mana")
+
+    -- Live mana tick via UNIT_POWER_UPDATE & UNIT_POWER_FREQUENT updates Mage & Bear Druid
+    H.units["raid3"].powers[0] = 3100
+    H.fire("UNIT_POWER_UPDATE", "raid3")
+    eq(btns[3].powerBar:GetValue(), 3100)
+    H.units["raid6"].powers[0] = 2000
+    H.fire("UNIT_POWER_FREQUENT", "raid6")
+    eq(btns[6].powerBar:GetValue(), 2000)
+
+    -- Preview mode in "mana" shows Druid (2), Mage (3), Priest (5), hides Warrior (1), Rogue (4)
+    assert(F:SetPreview(true, 5))
+    assert(not F.previewButtons[1].powerBar:IsShown(), "preview Warrior hidden in mana mode")
+    assert(F.previewButtons[2].powerBar:IsShown(), "preview Druid shown in mana mode")
+    assert(F.previewButtons[3].powerBar:IsShown(), "preview Mage shown in mana mode")
+    assert(not F.previewButtons[4].powerBar:IsShown(), "preview Rogue hidden in mana mode")
+    assert(F.previewButtons[5].powerBar:IsShown(), "preview Priest shown in mana mode")
+    F:SetPreview(false)
+
+    -- Cycle powerBarMode in Settings: Mana Classes -> Healers Only -> All Members -> Off -> Mana Classes
+    ns.SettingsUI:Show("vuhdeux", "layout")
+    local pBtn = assert(ns.SettingsUI._optionControls["vuhdeux.powerBarMode"])
+    eq(pBtn:GetText(), "Mana Classes")
+
+    -- -> Healers Only
+    pBtn:GetScript("OnClick")(pBtn)
+    eq(ns.db.vuhdeux.powerBarMode, "healers")
+    eq(pBtn:GetText(), "Healers Only")
+    assert(not btns[3].powerBar:IsShown(), "Mage hidden in healers mode")
+    assert(not btns[4].powerBar:IsShown(), "Hunter hidden in healers mode")
+    assert(not btns[5].powerBar:IsShown(), "Paladin tank hidden in healers mode")
+    assert(btns[7].powerBar:IsShown(), "Priest healer shown in healers mode")
+
+    -- -> All Members (Warrior gets Rage red, Rogue gets Energy yellow)
+    pBtn:GetScript("OnClick")(pBtn)
+    eq(ns.db.vuhdeux.powerBarMode, "all")
+    eq(pBtn:GetText(), "All Members")
+    assert(btns[1].powerBar:IsShown(), "Warrior shown in all mode")
+    eq(btns[1].powerBar._barColor[1], 0.85, "Warrior uses Rage red in all mode")
+    assert(btns[2].powerBar:IsShown(), "Rogue shown in all mode")
+    eq(btns[2].powerBar._barColor[1], 0.96, "Rogue uses Energy yellow in all mode")
+
+    -- -> Off
+    pBtn:GetScript("OnClick")(pBtn)
+    eq(ns.db.vuhdeux.powerBarMode, "off")
+    eq(pBtn:GetText(), "Off")
+    for i = 1, 8 do
+        assert(not btns[i].powerBar:IsShown(), "all power bars hidden in off mode")
+    end
+
+    -- -> Back to Classes with mana
+    pBtn:GetScript("OnClick")(pBtn)
+    eq(ns.db.vuhdeux.powerBarMode, "mana")
+    assert(btns[3].powerBar:IsShown() and not btns[1].powerBar:IsShown())
+
+    -- Role icons: Tank gets blue shield, Healer gets healer icon, DPS stays unmarked
+    assert(btns[1].roleIcon:IsShown(), "Tank Warrior shows role icon")
+    eq(btns[1].roleIcon._texture, "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
+    eq(btns[1].roleIcon._texCoords[1], 0, "Tank shield texcoord left")
+    eq(btns[1].roleIcon._texCoords[3], 22 / 64, "Tank shield texcoord top")
+    eq(btns[1].roleIcon._points[1].y, 3, "Warrior Tank role icon sits at y=3 without power bar")
+    assert(btns[5].roleIcon:IsShown(), "Tank Paladin shows role icon")
+    eq(btns[5].roleIcon._points[1].y, 6, "Paladin Tank role icon sits above mana bar at y=6")
+    assert(btns[7].roleIcon:IsShown(), "Healer Priest shows role icon")
+    eq(btns[7].roleIcon._texture, "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
+    eq(btns[7].roleIcon._texCoords[1], 20 / 64, "Healer icon texcoord left")
+    eq(btns[7].roleIcon._texCoords[3], 1 / 64, "Healer icon texcoord top")
+    assert(not btns[2].roleIcon:IsShown(), "DPS Rogue stays unmarked")
+    assert(not btns[3].roleIcon:IsShown(), "DPS Mage stays unmarked")
+
+    -- Atlas path used automatically when Blizzard's tiny role atlases exist (Forever 16001)
+    _G.C_Texture = {
+        GetAtlasInfo = function(name)
+            if name == "roleicon-tiny-tank" or name == "roleicon-tiny-healer" then
+                return { width = 12, height = 12 }
+            end
+            return nil
+        end,
+    }
+    F:RefreshAllLiveUnits()
+    eq(btns[1].roleIcon:GetAtlas(), "roleicon-tiny-tank", "Tank uses Blizzard tiny tank shield atlas")
+    eq(btns[7].roleIcon:GetAtlas(), "roleicon-tiny-healer", "Healer uses Blizzard tiny healer atlas")
+    assert(not btns[3].roleIcon:IsShown(), "DPS stays unmarked with atlases too")
+    assert(F:SetPreview(true, 5))
+    assert(F.previewButtons[1].roleIcon:IsShown() and F.previewButtons[1].roleIcon:GetAtlas() == "roleicon-tiny-tank")
+    assert(F.previewButtons[2].roleIcon:IsShown() and F.previewButtons[2].roleIcon:GetAtlas() == "roleicon-tiny-healer")
+    assert(not F.previewButtons[3].roleIcon:IsShown(), "Preview DPS Mage stays unmarked")
+    F:SetPreview(false)
+
+    -- Toggling showRoleIcon off hides all role icons cleanly
+    ns.db.vuhdeux.showRoleIcon = false
+    F:RefreshAllLiveUnits()
+    assert(not btns[1].roleIcon:IsShown() and not btns[7].roleIcon:IsShown(), "showRoleIcon=false hides icons")
+    _G.C_Texture = nil
+
+    -- Bogus non-defensive buffs returned by Forever 16001 HELPFUL|EXTERNAL_DEFENSIVE (e.g. Find Herbs,
+    -- Mark of the Wild, Power Word: Fortitude, Blessings on out-of-range units) must NEVER appear in defIcons!
+    H.unitAuras["raid1"] = {
+        {
+            auraInstanceID = 701,
+            name = "Find Herbs",
+            icon = 133939,
+            duration = 0,
+            expirationTime = 0,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true },
+        },
+        {
+            auraInstanceID = 702,
+            name = "Mark of the Wild",
+            icon = 136078,
+            duration = 1800,
+            expirationTime = H.clock + 1500,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true },
+        },
+        {
+            auraInstanceID = 703,
+            name = "Power Word: Fortitude",
+            icon = 135987,
+            duration = 1800,
+            expirationTime = H.clock + 1500,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true },
+        },
+    }
+    F:RefreshAllAuras(false)
+    assert(not btns[1].defIcons[1]:IsShown(), "Find Herbs / MotW / Fortitude must never show in defIcons")
+    assert(not btns[1].defIcons[2]:IsShown(), "second defIcon slot stays hidden for non-defensive buffs")
+
+    -- Secret out-of-visibility unit under EXTERNAL_DEFENSIVE in combat is skipped; visible unit in combat shows real secret defensive
+    H.unitAuras["raid1"] = {
+        {
+            auraInstanceID = 704,
+            name = H.secret("Shield Wall"),
+            icon = 132362,
+            duration = H.secret(12),
+            expirationTime = H.secret(H.clock + 12),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true },
+        },
+    }
+    _G.UnitIsVisible = function() return false end
+    F:RefreshAllAuras(true)
+    assert(not btns[1].defIcons[1]:IsShown(), "secret defensive ignored when unit is not visible")
+    _G.UnitIsVisible = function() return true end
+    F:RefreshAllAuras(true)
+    assert(btns[1].defIcons[1]:IsShown(), "visible unit shows secret in-combat defensive")
+    _G.UnitIsVisible = nil
+
     ns.SettingsUI:Hide()
     assert(#H.errors == 0)
 end

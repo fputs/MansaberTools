@@ -25,10 +25,32 @@ local RAID_MARK_COORDS = {
     [8] = { 0.75, 1.00, 0.25, 0.50 }, -- Skull
 }
 
-local ROLE_TEXT = {
-    TANK = "|cff64b5f6T|r",
-    HEALER = "|cff66bb6aH|r",
+local ROLE_ATLASES = {
+    TANK = { "roleicon-tiny-tank", "groupfinder-icon-role-micro-tank" },
+    HEALER = { "roleicon-tiny-healer", "groupfinder-icon-role-micro-healer" },
 }
+
+local ROLE_PORTRAIT_TEX = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
+local ROLE_SMALL_COORDS = {
+    TANK = { 0, 19 / 64, 22 / 64, 41 / 64 },
+    HEALER = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 },
+}
+
+local function findRoleAtlas(role)
+    local candidates = ROLE_ATLASES[role]
+    if not candidates or not (C_Texture and C_Texture.GetAtlasInfo) then
+        return nil
+    end
+    for i = 1, #candidates do
+        local ok, info = pcall(C_Texture.GetAtlasInfo, candidates[i])
+        if ok and info then
+            return candidates[i]
+        end
+    end
+    return nil
+end
+
+local POWER_MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
 
 local HEALER_CLASSES = {
     DRUID = true,
@@ -39,6 +61,16 @@ local HEALER_CLASSES = {
     EVOKER = true,
 }
 
+local MANA_CLASSES = {
+    DRUID = true,
+    PRIEST = true,
+    MAGE = true,
+    WARLOCK = true,
+    PALADIN = true,
+    SHAMAN = true,
+    EVOKER = true,
+}
+
 local POWER_FALLBACK = {
     [0] = { 0.14, 0.44, 0.92 }, -- Mana
     [1] = { 0.85, 0.18, 0.18 }, -- Rage
@@ -46,6 +78,27 @@ local POWER_FALLBACK = {
     [3] = { 0.96, 0.86, 0.22 }, -- Energy
     [6] = { 0.18, 0.76, 0.92 }, -- Runic Power
 }
+
+local function unitHasMana(unit, pType)
+    if pType == POWER_MANA then
+        return true
+    end
+    local classFile = nil
+    if UnitClass then
+        local _, cls = UnitClass(unit)
+        classFile = ns.SafeString(cls)
+    end
+    if classFile and MANA_CLASSES[classFile] then
+        return true
+    end
+    if pType == nil and UnitPowerMax then
+        local maxMana = ns.Read(UnitPowerMax, unit, POWER_MANA)
+        if type(maxMana) == "number" and maxMana > 0 then
+            return true
+        end
+    end
+    return false
+end
 
 local function cfg()
     return ns.db and ns.db.vuhdeux
@@ -210,10 +263,11 @@ function UnitFrame:InitButton(btn, isPreview)
     statusText:Hide()
     btn.statusText = statusText
 
-    local roleText = textOverlay:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    roleText:SetPoint("BOTTOMLEFT", textOverlay, "BOTTOMLEFT", 3, 6)
-    roleText:Hide()
-    btn.roleText = roleText
+    local roleIcon = textOverlay:CreateTexture(nil, "OVERLAY")
+    roleIcon:SetSize(13, 13)
+    roleIcon:SetPoint("BOTTOMLEFT", textOverlay, "BOTTOMLEFT", 3, 6)
+    roleIcon:Hide()
+    btn.roleIcon = roleIcon
 
     local raidMark = textOverlay:CreateTexture(nil, "OVERLAY")
     raidMark:SetSize(13, 13)
@@ -302,14 +356,48 @@ function UnitFrame:LayoutAuraSlots(btn, c, showPower)
         slot:SetPoint("TOPRIGHT", btn.overlay, "TOPRIGHT", -2 - (i - 1) * (debSize + 2), -2)
     end
 
-    -- Prominent Defensives: center-left so tank/external CDs pop immediately
+    -- Prominent Defensives: top-left so they never cover the bottom-left Tank/Healer role icon
     for i = 1, #btn.defIcons do
         local slot = btn.defIcons[i]
         slot._iconSize = defSize
         slot:SetSize(defSize, defSize)
         Auras.StyleCooldownFont(slot)
         slot:ClearAllPoints()
-        slot:SetPoint("LEFT", btn.overlay, "LEFT", 6 + (i - 1) * (defSize + 2), -2)
+        slot:SetPoint("TOPLEFT", btn.overlay, "TOPLEFT", 2 + (i - 1) * (defSize + 2), -2)
+    end
+
+    if btn.roleIcon then
+        btn.roleIcon:ClearAllPoints()
+        btn.roleIcon:SetPoint("BOTTOMLEFT", btn.textOverlay, "BOTTOMLEFT", 3, showPower and 6 or 3)
+    end
+end
+
+function UnitFrame:ApplyPowerColor(bar, powerType)
+    if not bar then return end
+    local pType = powerType or POWER_MANA
+    local col = (PowerBarColor and PowerBarColor[pType]) or nil
+    if col and type(col.r) == "number" then
+        bar:SetStatusBarColor(col.r, col.g, col.b, 1)
+    else
+        local fb = POWER_FALLBACK[pType] or POWER_FALLBACK[POWER_MANA]
+        bar:SetStatusBarColor(fb[1], fb[2], fb[3], 1)
+    end
+end
+
+function UnitFrame:SetPowerBarVisible(btn, show, c)
+    if not btn or not btn.powerBar then return end
+    show = show == true
+    if btn._powerShown ~= show then
+        btn._powerShown = show
+        btn.healthBar:ClearAllPoints()
+        btn.healthBar:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+        btn.healthBar:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, show and 6 or 1)
+        self:LayoutAuraSlots(btn, c, show)
+    end
+    if show then
+        btn.powerBar:Show()
+    else
+        btn.powerBar:Hide()
     end
 end
 
@@ -318,7 +406,12 @@ function UnitFrame:ApplyStyle(btn, w, h, c)
     if btn._isPreview or not (InCombatLockdown and InCombatLockdown()) then
         btn:SetSize(w, h)
     end
-    local showPower = (c and c.powerBarMode or "healers") ~= "off"
+    local mode = (c and c.powerBarMode) or "mana"
+    local showPower = btn._powerShown
+    if showPower == nil or mode == "off" then
+        showPower = mode ~= "off"
+    end
+    btn._powerShown = showPower
     btn.healthBar:ClearAllPoints()
     btn.healthBar:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
     btn.healthBar:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, showPower and 6 or 1)
@@ -415,14 +508,18 @@ end
 
 function UnitFrame:UpdatePower(btn, unit, c)
     if not btn or not btn.powerBar or not unit then return end
-    local mode = (c and c.powerBarMode) or "healers"
+    local mode = (c and c.powerBarMode) or "mana"
     if mode == "off" then
-        btn.powerBar:Hide()
+        self:SetPowerBarVisible(btn, false, c)
         return
     end
 
+    local pType = UnitPowerType and ns.Read(UnitPowerType, unit)
+    local hasMana = unitHasMana(unit, pType)
     local show = (mode == "all")
-    if mode == "healers" then
+    if mode == "mana" then
+        show = hasMana
+    elseif mode == "healers" then
         local role = UnitGroupRolesAssigned and ns.Read(UnitGroupRolesAssigned, unit)
         if role == "HEALER" then
             show = true
@@ -432,32 +529,61 @@ function UnitFrame:UpdatePower(btn, unit, c)
                 local _, cls = UnitClass(unit)
                 classFile = ns.SafeString(cls)
             end
-            local pType = UnitPowerType and ns.Read(UnitPowerType, unit)
-            if classFile and HEALER_CLASSES[classFile] and (pType == nil or pType == 0) then
+            if classFile and HEALER_CLASSES[classFile] and (pType == nil or pType == POWER_MANA) then
                 show = true
             end
         end
     end
 
     if not show then
-        btn.powerBar:Hide()
+        self:SetPowerBarVisible(btn, false, c)
         return
     end
 
-    local maxP = UnitPowerMax and UnitPowerMax(unit) or 1
-    local curP = UnitPower and UnitPower(unit) or 0
+    local displayPowerType, maxP, curP
+    if mode == "mana" or (mode == "healers" and hasMana) then
+        displayPowerType = POWER_MANA
+        maxP = UnitPowerMax and UnitPowerMax(unit, POWER_MANA) or 1
+        curP = UnitPower and UnitPower(unit, POWER_MANA) or 0
+    else
+        displayPowerType = pType or POWER_MANA
+        maxP = UnitPowerMax and UnitPowerMax(unit) or 1
+        curP = UnitPower and UnitPower(unit) or 0
+    end
     btn.powerBar:SetMinMaxValues(0, maxP)
     btn.powerBar:SetValue(curP)
+    self:ApplyPowerColor(btn.powerBar, displayPowerType)
+    self:SetPowerBarVisible(btn, true, c)
+end
 
-    local pType = UnitPowerType and ns.Read(UnitPowerType, unit) or 0
-    local col = (PowerBarColor and PowerBarColor[pType]) or nil
-    if col and type(col.r) == "number" then
-        btn.powerBar:SetStatusBarColor(col.r, col.g, col.b, 1)
-    else
-        local fb = POWER_FALLBACK[pType] or POWER_FALLBACK[0]
-        btn.powerBar:SetStatusBarColor(fb[1], fb[2], fb[3], 1)
+function UnitFrame:ApplyRoleIcon(btn, role, c)
+    if not btn or not btn.roleIcon then return end
+    if (c and c.showRoleIcon == false) or (role ~= "TANK" and role ~= "HEALER") then
+        btn.roleIcon:Hide()
+        return
     end
-    btn.powerBar:Show()
+    local icon = btn.roleIcon
+    local atlas = findRoleAtlas(role)
+    if atlas and icon.SetAtlas then
+        icon:SetAtlas(atlas, false)
+    else
+        icon:SetTexture(ROLE_PORTRAIT_TEX)
+        if icon.SetTexCoord then
+            local applied = false
+            if GetTexCoordsForRoleSmallCircle then
+                local ok, l, r, t, b = pcall(GetTexCoordsForRoleSmallCircle, role)
+                if ok and type(l) == "number" then
+                    icon:SetTexCoord(l, r, t, b)
+                    applied = true
+                end
+            end
+            if not applied then
+                local coords = ROLE_SMALL_COORDS[role]
+                icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+            end
+        end
+    end
+    icon:Show()
 end
 
 function UnitFrame:UpdateIdentity(btn, unit, c)
@@ -497,18 +623,9 @@ function UnitFrame:UpdateIdentity(btn, unit, c)
         btn.statusText:Hide()
     end
 
-    -- Role badge
-    if c and c.showRoleIcon ~= false then
-        local role = UnitGroupRolesAssigned and ns.Read(UnitGroupRolesAssigned, unit)
-        if role and ROLE_TEXT[role] then
-            btn.roleText:SetText(ROLE_TEXT[role])
-            btn.roleText:Show()
-        else
-            btn.roleText:Hide()
-        end
-    else
-        btn.roleText:Hide()
-    end
+    -- Role icon (Tank shield / Healer cross; DPS stays unmarked)
+    local role = UnitGroupRolesAssigned and ns.Read(UnitGroupRolesAssigned, unit)
+    self:ApplyRoleIcon(btn, role, c)
 
     -- Raid target icon
     if c and c.showRaidMarks ~= false and GetRaidTargetIndex then

@@ -51,32 +51,32 @@ local function validateCastBar(db)
 end
 
 local ANCHOR_LABELS = {
-    editmode = "Follow Edit Mode (Recommended)",
-    custom = "Custom position & size",
+    editmode = "Follow Edit Mode",
+    custom = "Custom Position",
 }
 local ANCHOR_BY_LABEL = {
-    ["Follow Edit Mode (Recommended)"] = "editmode",
-    ["Custom position & size"] = "custom",
+    ["Follow Edit Mode"] = "editmode",
+    ["Custom Position"] = "custom",
 }
 
 local FORMAT_LABELS = {
-    remaining_total = "Remaining / Total (1.4/2.5, 3:00/5:00)",
-    remaining = "Remaining only (1.4s, 3:00)",
-    elapsed_total = "Elapsed / Total (1.1/2.5, 2:00/5:00)",
+    remaining_total = "Rem / Total",
+    remaining = "Remaining Only",
+    elapsed_total = "Elapsed / Total",
 }
 local FORMAT_BY_LABEL = {
-    ["Remaining / Total (1.4/2.5, 3:00/5:00)"] = "remaining_total",
-    ["Remaining only (1.4s, 3:00)"] = "remaining",
-    ["Elapsed / Total (1.1/2.5, 2:00/5:00)"] = "elapsed_total",
+    ["Rem / Total"] = "remaining_total",
+    ["Remaining Only"] = "remaining",
+    ["Elapsed / Total"] = "elapsed_total",
 }
 
 local LAG_SIDE_LABELS = {
-    auto = "Quartz safezone (Right cast / Left channel)",
-    left = "Always left side",
+    auto = "Auto (Quartz)",
+    left = "Left Side",
 }
 local LAG_SIDE_BY_LABEL = {
-    ["Quartz safezone (Right cast / Left channel)"] = "auto",
-    ["Always left side"] = "left",
+    ["Auto (Quartz)"] = "auto",
+    ["Left Side"] = "left",
 }
 
 local function applyChange()
@@ -111,7 +111,7 @@ local CASTBAR_SETTINGS = {
     {
         key = "display",
         name = "Display & Preview",
-        desc = "Cast time format, spell icon, spark, pushback delay and live unlock preview.",
+        desc = "Cast timer format, icon, spark, pushback delay and unlock preview.",
         options = {
             {
                 type = "text",
@@ -123,7 +123,7 @@ local CASTBAR_SETTINGS = {
                 type = "button",
                 key = "castbar.preview",
                 name = "Unlock & Live Preview",
-                desc = "Show a live preview bar you can drag with the mouse or nudge with the gamepad D-Pad (B locks).",
+                desc = "Drag with mouse or nudge with gamepad D-Pad (B locks).",
                 label = "Toggle Preview",
                 keywords = "castbar unlock lock preview test drag move controller",
                 disabled = function() return InCombatLockdown and InCombatLockdown() or false end,
@@ -135,7 +135,7 @@ local CASTBAR_SETTINGS = {
                 type = "button",
                 key = "castbar.cyclePreview",
                 name = "Cycle Preview Sample",
-                desc = "Switch the live preview between Normal Cast, Channel, and a 50-item Craft Queue (3:00/5:00).",
+                desc = "Switch preview between Cast, Channel, and 50x Craft Queue.",
                 label = "Cycle Sample",
                 keywords = "castbar preview sample craft channel test",
                 disabled = function() return InCombatLockdown and InCombatLockdown() or false end,
@@ -148,12 +148,12 @@ local CASTBAR_SETTINGS = {
                 type = "select",
                 key = "castbar.timeFormat",
                 name = "Cast time format",
-                desc = "How remaining/elapsed and total cast time are formatted on the bar.",
+                desc = "Show remaining/total (1.4/2.5), remaining only, or elapsed/total.",
                 keywords = "castbar time format remaining elapsed total countdown",
                 choices = {
-                    "Remaining / Total (1.4/2.5, 3:00/5:00)",
-                    "Remaining only (1.4s, 3:00)",
-                    "Elapsed / Total (1.1/2.5, 2:00/5:00)",
+                    "Rem / Total",
+                    "Remaining Only",
+                    "Elapsed / Total",
                 },
                 get = function()
                     local fmt = ns.db and ns.db.castbar and ns.db.castbar.timeFormat or "remaining_total"
@@ -168,32 +168,32 @@ local CASTBAR_SETTINGS = {
                 end,
             },
             castToggle("showIcon", "Show spell icon",
-                "Display the spell or recipe icon tucked on the left side of the castbar.", "castbar icon spell"),
-            castToggle("showDelay", "Show spell pushback (+0.5)",
-                "Display red pushback delay text when damage delays a cast or channel.", "castbar pushback delay hit"),
+                "Show the spell or recipe icon on the left side of the bar.", "castbar icon spell"),
+            castToggle("showDelay", "Show pushback delay (+0.5)",
+                "Show red delay text when damage pushes back a cast.", "castbar pushback delay hit"),
             castToggle("showSpark", "Show progress spark",
-                "Display a glowing vertical spark tracking the active edge of the castbar.", "castbar spark edge glow"),
+                "Display a glowing spark on the active progress edge.", "castbar spark edge glow"),
         },
     },
     {
         key = "latency_crafting",
         name = "Latency & Crafting",
-        desc = "Quartz-style red lag safezone, numeric latency readout and full-queue profession crafting timer.",
+        desc = "Red lag safezone, millisecond latency readout and craft queue bar.",
         options = {
             { type = "header", name = "Lag Safezone" },
             castToggle("showLagBar", "Show red lag zone",
-                "Draw a red latency bar showing real cast RTT (UNIT_SPELLCAST_SENT to START, or world ping fallback).",
+                "Draw measured cast latency (with world ping fallback) on the bar.",
                 "castbar lag latency red quartz safezone ping"),
             {
                 type = "select",
                 key = "castbar.lagSide",
-                name = "Red lag zone placement",
-                desc = "Quartz safezone anchors red lag to the finishing end (right for casts, left for channels), or always anchor on the left.",
+                name = "Lag zone placement",
+                desc = "Auto anchors to the finish end (right cast / left channel).",
                 keywords = "castbar lag side left right quartz safezone channel",
                 disabled = function() return not (ns.db and ns.db.castbar and ns.db.castbar.showLagBar) end,
                 choices = {
-                    "Quartz safezone (Right cast / Left channel)",
-                    "Always left side",
+                    "Auto (Quartz)",
+                    "Left Side",
                 },
                 get = function()
                     local side = ns.db and ns.db.castbar and ns.db.castbar.lagSide or "auto"
@@ -207,29 +207,29 @@ local CASTBAR_SETTINGS = {
                     end
                 end,
             },
-            castToggle("showLagText", "Show numeric latency (+ms)",
-                "Display measured latency in milliseconds (e.g. +42ms) next to cast time.",
+            castToggle("showLagText", "Show latency text (+ms)",
+                "Display measured latency (e.g. +42ms) next to cast time.",
                 "castbar latency ms ping text"),
             { type = "header", name = "Profession Crafting Queue" },
-            castToggle("craftUnified", "Unified full-queue crafting bar",
-                "Fill smoothly across the entire multi-item craft queue (e.g. 3:00/5:00 for 50 crafts). Turn off to reset bar fill per item while keeping total queue countdown text.",
+            castToggle("craftUnified", "Unified craft queue bar",
+                "Fill across the entire multi-item craft queue (off resets per item).",
                 "castbar crafting profession queue tradeskill total time unified"),
         },
     },
     {
         key = "layout",
         name = "Position & Size",
-        desc = "Follow Blizzard's Edit Mode castbar automatically, or override with custom coordinates and dimensions.",
+        desc = "Follow Blizzard Edit Mode automatically or set custom dimensions.",
         options = {
             {
                 type = "select",
                 key = "castbar.anchorMode",
                 name = "Positioning mode",
-                desc = "Follow Edit Mode inherits PlayerCastingBarFrame position and Edit Mode Bar Size automatically.",
+                desc = "Follow Edit Mode inherits Blizzard's castbar position and scale.",
                 keywords = "castbar position anchor edit mode resize scale",
                 choices = {
-                    "Follow Edit Mode (Recommended)",
-                    "Custom position & size",
+                    "Follow Edit Mode",
+                    "Custom Position",
                 },
                 get = function()
                     local mode = ns.db and ns.db.castbar and ns.db.castbar.anchorMode or "editmode"
@@ -246,8 +246,8 @@ local CASTBAR_SETTINGS = {
             {
                 type = "number",
                 key = "castbar.height",
-                name = "Bar height in pixels (14-40)",
-                desc = "Height of the compact castbar (default 22).",
+                name = "Bar height (14-40 px)",
+                desc = "Height of the castbar in pixels (default 22).",
                 keywords = "castbar height size tall compact",
                 min = 14, max = 40,
                 get = function() return ns.db and ns.db.castbar and ns.db.castbar.height or 22 end,
@@ -260,8 +260,8 @@ local CASTBAR_SETTINGS = {
             {
                 type = "number",
                 key = "castbar.width",
-                name = "Custom width in pixels (140-420)",
-                desc = "Used in Custom position & size mode (default 208 to match Blizzard's castbar).",
+                name = "Custom width (140-420 px)",
+                desc = "Width in Custom Position mode (default 208).",
                 keywords = "castbar width size custom",
                 min = 140, max = 420,
                 disabled = function() return not (ns.db and ns.db.castbar and ns.db.castbar.anchorMode == "custom") end,
@@ -276,7 +276,7 @@ local CASTBAR_SETTINGS = {
                 type = "number",
                 key = "castbar.scalePct",
                 name = "Custom scale % (50-200)",
-                desc = "Used in Custom position & size mode (Edit Mode scale is used automatically in Follow Edit Mode).",
+                desc = "Scale in Custom Position mode (Edit Mode uses its own scale).",
                 keywords = "castbar scale size percent custom",
                 min = 50, max = 200,
                 disabled = function() return not (ns.db and ns.db.castbar and ns.db.castbar.anchorMode == "custom") end,
@@ -291,7 +291,7 @@ local CASTBAR_SETTINGS = {
                 type = "button",
                 key = "castbar.reset",
                 name = "Reset to Edit Mode Default",
-                desc = "Restore Follow Edit Mode anchoring and default 208x22 compact dimensions.",
+                desc = "Restore Follow Edit Mode and 208x22 dimensions.",
                 label = "Reset Layout",
                 keywords = "castbar reset default edit mode position",
                 onClick = function()

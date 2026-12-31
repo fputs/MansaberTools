@@ -4,12 +4,12 @@ _G.MansaberTools = ns
 ns.name = addonName
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    ns.version = (getMeta and getMeta(addonName, "Version")) or "1.7.0"
+    ns.version = (getMeta and getMeta(addonName, "Version")) or "1.8.0"
 end
 
 function ns.Print(msg)
     if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff4fc3f7[Mansaber Tools]|r " .. tostring(msg))
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffd147[Mansaber Tools]|r " .. tostring(msg))
     end
 end
 

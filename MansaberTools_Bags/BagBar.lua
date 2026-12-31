@@ -29,8 +29,9 @@ end
 
 function BagBar:Create(parent, onHoverBag)
     local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    bar:SetBackdrop(ns.Backdrop.flat)
-    bar:SetBackdropColor(0.04, 0.055, 0.08, 0.90)
+    bar:SetBackdrop(ns.Backdrop.panel)
+    bar:SetBackdropColor(ns.Palette.rail[1], ns.Palette.rail[2], ns.Palette.rail[3], 0.92)
+    bar:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.70)
     bar:SetHeight(36)
     bar:Hide()
     bar._buttons = {}
@@ -57,8 +58,9 @@ function BagBar:Refresh(bar, bagIDs)
         if not btn then
             btn = CreateFrame("Button", nil, bar, "BackdropTemplate")
             btn:SetSize(28, 28)
-            btn:SetBackdrop(ns.Backdrop.flat)
-            btn:SetBackdropColor(0.09, 0.11, 0.15, 0.95)
+            btn:SetBackdrop(ns.Backdrop.panel)
+            btn:SetBackdropColor(0.07, 0.11, 0.20, 0.95)
+            btn:SetBackdropBorderColor(0.55, 0.45, 0.22, 0.85)
             local icon = btn:CreateTexture(nil, "ARTWORK")
             icon:SetPoint("TOPLEFT", 2, -2)
             icon:SetPoint("BOTTOMRIGHT", -2, 2)

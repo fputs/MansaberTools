@@ -15,9 +15,9 @@ local Spells = ns.VuhDeux.Spells
 local Frames = ns.VuhDeux.Frames
 
 local ACTION_LABELS = {
-    none = "Default / None",
+    none = "Default",
     spell = "Cast Spell",
-    target = "Target Unit",
+    target = "Target",
     focus = "Set Focus",
     menu = "Unit Menu",
     macro = "Macro",
@@ -149,7 +149,7 @@ local function ensureActiveBindRow(panel, idx)
     row.target:SetJustifyH("LEFT")
     row.target:SetWordWrap(false)
 
-    row.clearBtn = ns.CreateSmallButton(row, 48, 20, "Clear")
+    row.clearBtn = ns.CreateSmallButton(row, 54, 20, "Clear")
     row.clearBtn:SetPoint("RIGHT", -6, 0)
 
     panel.activeRows[idx] = row
@@ -182,14 +182,15 @@ end
 function SettingsUI:BuildClickCastPanel(parent, width)
     if not self._ccPanel then
         local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-        panel:SetBackdrop(ns.Backdrop.flat)
-        panel:SetBackdropColor(0.05, 0.07, 0.11, 0.90)
+        panel:SetBackdrop(ns.Backdrop.panel)
+        panel:SetBackdropColor(ns.Palette.rail[1], ns.Palette.rail[2], ns.Palette.rail[3], 0.90)
+        panel:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.65)
 
         panel.profileText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         panel.profileText:SetPoint("TOPLEFT", 10, -8)
         panel.profileText:SetJustifyH("LEFT")
 
-        panel.resetBtn = ns.CreateSmallButton(panel, 102, 22, "Reset Profile")
+        panel.resetBtn = ns.CreateSmallButton(panel, 108, 22, "Reset Profile")
         panel.resetBtn:SetPoint("TOPRIGHT", -10, -6)
 
         -- Quickbind control strip
@@ -197,10 +198,10 @@ function SettingsUI:BuildClickCastPanel(parent, width)
         qbBar:SetBackdrop(ICON_BORDER_BACKDROP)
         panel.qbBar = qbBar
 
-        panel.quickbindBtn = ns.CreateSmallButton(qbBar, 154, 24, "Quickbind Mode: OFF")
+        panel.quickbindBtn = ns.CreateSmallButton(qbBar, 154, 24, "Quickbind: OFF")
         panel.quickbindBtn:SetPoint("TOPLEFT", 8, -8)
 
-        panel.allRanksCb = ns.CreateCheckbox(qbBar, "Show all spell ranks (off = always cast highest rank)")
+        panel.allRanksCb = ns.CreateCheckbox(qbBar, "Show all ranks (off = max rank)")
         panel.allRanksCb:SetPoint("LEFT", panel.quickbindBtn, "RIGHT", 12, 0)
 
         panel.qbHelp = qbBar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -215,8 +216,8 @@ function SettingsUI:BuildClickCastPanel(parent, width)
         panel.spellSearchLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         panel.spellSearchLabel:SetText("Filter:")
 
-        panel.spellSearch = ns.CreateInput(panel, 160, 20)
-        panel.spellSearchClear = ns.CreateSmallButton(panel, 44, 20, "Clear")
+        panel.spellSearch = ns.CreateInput(panel, 156, 20)
+        panel.spellSearchClear = ns.CreateSmallButton(panel, 52, 20, "Clear")
 
         panel.spellTabButtons = {}
         panel.spellCards = {}
@@ -258,16 +259,16 @@ function SettingsUI:BuildClickCastPanel(parent, width)
             row.defaultHint = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             row.defaultHint:SetPoint("TOPLEFT", 8, -24)
 
-            row.actionBtn = ns.CreateSmallButton(row, 108, 22, "")
-            row.actionBtn:SetPoint("LEFT", 118, 0)
+            row.actionBtn = ns.CreateSmallButton(row, 96, 22, "")
+            row.actionBtn:SetPoint("LEFT", 112, 0)
 
-            row.valueBox = ns.CreateInput(row, 170, 22)
+            row.valueBox = ns.CreateInput(row, 168, 22)
             row.valueBox:SetPoint("LEFT", row.actionBtn, "RIGHT", 6, 0)
 
-            row.saveBtn = ns.CreateSmallButton(row, 48, 22, "Save")
+            row.saveBtn = ns.CreateSmallButton(row, 52, 22, "Save")
             row.saveBtn:SetPoint("LEFT", row.valueBox, "RIGHT", 6, 0)
 
-            row.clearBtn = ns.CreateSmallButton(row, 48, 22, "Clear")
+            row.clearBtn = ns.CreateSmallButton(row, 54, 22, "Clear")
             row.clearBtn:SetPoint("LEFT", row.saveBtn, "RIGHT", 4, 0)
 
             panel.rows[i] = row
@@ -304,7 +305,7 @@ function SettingsUI:BuildClickCastPanel(parent, width)
     local customCount = ClickCast:CountCustomBindings()
     local combatTag = inCombat and "  |cffff8066(Combat: applies after combat)|r" or ""
 
-    panel.profileText:SetText(string.format("|cff4fc3f7Profile:|r %s  ·  %d custom bind(s)%s", profileLabel, customCount, combatTag))
+    panel.profileText:SetText(string.format("|cffffd147Profile:|r %s  ·  %d custom bind(s)%s", profileLabel, customCount, combatTag))
     panel.resetBtn:SetScript("OnClick", function()
         ClickCast:ResetProfile()
         SettingsUI.statusMsg = "|cff66bb6aProfile bindings reset to defaults.|r"
@@ -318,23 +319,25 @@ function SettingsUI:BuildClickCastPanel(parent, width)
     panel.qbBar:SetPoint("TOPLEFT", 8, y)
     panel.qbBar:SetSize(width - 16, qbBarH)
     if self.quickbindMode then
-        panel.qbBar:SetBackdropColor(0.06, 0.20, 0.28, 0.95)
-        panel.qbBar:SetBackdropBorderColor(0.31, 0.76, 0.97, 1)
-        panel.quickbindBtn:SetText("|cff66bb6aQuickbind Mode: ON|r")
-        panel.qbHelp:SetText("|cff4fc3f7Quickbind active:|r Click any spell's picture below with any mouse button + Shift/Ctrl/Alt combo to bind it.")
+        panel.qbBar:SetBackdropColor(0.09, 0.22, 0.42, 0.96)
+        panel.qbBar:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
+        ns.SetButtonActive(panel.quickbindBtn, true)
+        panel.quickbindBtn:SetText("Quickbind: ON")
+        panel.qbHelp:SetText("|cffffd147Quickbind active:|r Click any spell icon below with mouse + Shift/Ctrl/Alt to bind.")
     else
-        panel.qbBar:SetBackdropColor(0.08, 0.10, 0.15, 0.92)
-        panel.qbBar:SetBackdropBorderColor(0.24, 0.30, 0.40, 0.9)
-        panel.quickbindBtn:SetText("Quickbind Mode: OFF")
-        panel.qbHelp:SetText("Enable Quickbind Mode to click any spell picture with a mouse + modifier combo (no mouseover casting).")
+        panel.qbBar:SetBackdropColor(ns.Palette.panel[1], ns.Palette.panel[2], ns.Palette.panel[3], 0.92)
+        panel.qbBar:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
+        ns.SetButtonActive(panel.quickbindBtn, false)
+        panel.quickbindBtn:SetText("Quickbind: OFF")
+        panel.qbHelp:SetText("Enable Quickbind to click any spell icon with a mouse + modifier combo.")
     end
     panel.qbHelp:SetWidth(width - 34)
 
     panel.quickbindBtn:SetScript("OnClick", function()
         SettingsUI.quickbindMode = not SettingsUI.quickbindMode
         SettingsUI.statusMsg = SettingsUI.quickbindMode
-            and "|cff4fc3f7Quickbind Mode ON — click any spell's picture with your mouse + keyboard modifier combo.|r"
-            or "Quickbind Mode OFF."
+            and "|cffffd147Quickbind ON — click any spell icon with mouse + modifier combo.|r"
+            or "Quickbind OFF."
         if ns.SettingsUI then ns.SettingsUI:Refresh() end
     end)
 
@@ -359,10 +362,10 @@ function SettingsUI:BuildClickCastPanel(parent, width)
     end
     if not tabValid then self.spellTab = "All" end
 
-    local rankModeTag = showAllRanks and "All Ranks" or "Always Highest Rank"
+    local rankModeTag = showAllRanks and "All Ranks" or "Max Rank"
     panel.spellHeader:ClearAllPoints()
     panel.spellHeader:SetPoint("TOPLEFT", 10, y)
-    panel.spellHeader:SetText(string.format("|cff4fc3f7Available Spells|r  |cff9aa8b8(%s · %d)|r", rankModeTag, #allSpells))
+    panel.spellHeader:SetText(string.format("|cffffd147Available Spells|r  |cff8fa6c9(%s · %d)|r", rankModeTag, #allSpells))
 
     panel.spellSearchClear:ClearAllPoints()
     panel.spellSearchClear:SetPoint("TOPRIGHT", -10, y + 2)
@@ -407,7 +410,8 @@ function SettingsUI:BuildClickCastPanel(parent, width)
         btn:ClearAllPoints()
         btn:SetPoint("TOPLEFT", tabX, tabRowY)
         local isSel = (tabName == self.spellTab)
-        btn:SetText(isSel and ("|cff4fc3f7[" .. tabName .. "]|r") or tabName)
+        btn:SetText(tabName)
+        ns.SetButtonActive(btn, isSel)
         btn:SetScript("OnClick", function()
             SettingsUI.spellTab = tabName
             if ns.SettingsUI then ns.SettingsUI:Refresh() end
@@ -481,11 +485,11 @@ function SettingsUI:BuildClickCastPanel(parent, width)
             card.iconBtn.icon:SetTexture(spell.icon or 134400)
             local qbOn = self.quickbindMode == true
             if qbOn then
-                card.iconBtn:SetBackdropBorderColor(0.31, 0.76, 0.97, 1)
+                card.iconBtn:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
             elseif boundText then
                 card.iconBtn:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.95)
             else
-                card.iconBtn:SetBackdropBorderColor(0.24, 0.30, 0.40, 0.9)
+                card.iconBtn:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
             end
 
             local titleText = spell.name
@@ -529,11 +533,11 @@ function SettingsUI:BuildClickCastPanel(parent, width)
 
             card.iconBtn:SetScript("OnLeave", function(selfBtn)
                 if SettingsUI.quickbindMode then
-                    selfBtn:SetBackdropBorderColor(0.31, 0.76, 0.97, 1)
+                    selfBtn:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
                 elseif boundText then
                     selfBtn:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.95)
                 else
-                    selfBtn:SetBackdropBorderColor(0.24, 0.30, 0.40, 0.9)
+                    selfBtn:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
                 end
                 if GameTooltip and GameTooltip.Hide then
                     GameTooltip:Hide()
@@ -563,7 +567,7 @@ function SettingsUI:BuildClickCastPanel(parent, width)
     local activeBinds = ClickCast:GetSortedCustomBindings()
     panel.activeHeader:ClearAllPoints()
     panel.activeHeader:SetPoint("TOPLEFT", 10, y)
-    panel.activeHeader:SetText(string.format("|cff4fc3f7Active Custom Bindings|r  |cff9aa8b8(%d)|r", #activeBinds))
+    panel.activeHeader:SetText(string.format("|cffffd147Active Custom Bindings|r  |cff8fa6c9(%d)|r", #activeBinds))
     y = y - 22
 
     if #activeBinds == 0 then
@@ -572,7 +576,7 @@ function SettingsUI:BuildClickCastPanel(parent, width)
         end
         panel.activeEmptyText:ClearAllPoints()
         panel.activeEmptyText:SetPoint("TOPLEFT", 12, y - 2)
-        panel.activeEmptyText:SetText("No custom bindings yet. Unbound Left = Target · Unbound Alt+Right = Unit Menu.")
+        panel.activeEmptyText:SetText("No custom bindings yet. Unbound Left = Target · Alt+Right = Menu.")
         panel.activeEmptyText:Show()
         y = y - 24
     else
@@ -584,7 +588,7 @@ function SettingsUI:BuildClickCastPanel(parent, width)
             row:SetSize(width - 16, 24)
             local bg = (i % 2 == 0) and ns.Palette.rowEven or ns.Palette.rowOdd
             row:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
-            row.combo:SetText("|cff4fc3f7" .. bind.comboLabel .. "|r")
+            row.combo:SetText("|cffffd147" .. bind.comboLabel .. "|r")
             row.target:SetText(describeBindingTarget(bind))
             row.clearBtn:SetScript("OnClick", function()
                 ClickCast:ClearEntry(bind.modPrefix, bind.buttonId)
@@ -603,13 +607,13 @@ function SettingsUI:BuildClickCastPanel(parent, width)
     -- 4. Manual Binding Editor (Target, Focus, Unit Menu, Macros, custom spell names)
     panel.manualHeader:ClearAllPoints()
     panel.manualHeader:SetPoint("TOPLEFT", 10, y)
-    panel.manualHeader:SetText("|cff4fc3f7Manual Binding Editor|r  |cff9aa8b8(Target, Focus, Unit Menu & @unit Macros)|r")
+    panel.manualHeader:SetText("|cffffd147Manual Binding Editor|r  |cff8fa6c9(Target, Focus, Menu & @unit Macros)|r")
     y = y - 20
 
     panel.hintText:ClearAllPoints()
     panel.hintText:SetPoint("TOPLEFT", 10, y)
     panel.hintText:SetWidth(width - 20)
-    panel.hintText:SetText(getClassHint() .. "  Click-casting only — mouseover casting is disabled.")
+    panel.hintText:SetText(getClassHint())
     y = y - 30
 
     for i, btn in ipairs(panel.modButtons) do
@@ -620,7 +624,8 @@ function SettingsUI:BuildClickCastPanel(parent, width)
             or (btn._modPrefix == "shift-" and "Shift")
             or (btn._modPrefix == "ctrl-" and "Ctrl")
             or "Alt"
-        btn:SetText(isSel and ("|cff4fc3f7[" .. lbl .. "]|r") or lbl)
+        btn:SetText(lbl)
+        ns.SetButtonActive(btn, isSel)
         btn:SetScript("OnClick", function()
             SettingsUI.selectedMod = btn._modPrefix
             SettingsUI.statusMsg = nil
@@ -630,7 +635,7 @@ function SettingsUI:BuildClickCastPanel(parent, width)
     y = y - 30
 
     local modPrefix = self.selectedMod
-    local inputW = math.max(110, width - 360)
+    local inputW = math.max(110, width - 356)
 
     for i, b in ipairs(ClickCast.BUTTONS) do
         local row = panel.rows[i]
@@ -763,9 +768,9 @@ function SettingsUI:BuildBuffFlagsPanel(parent, width)
 
     local infoMsg = onlyCastable
         and (#items > 0
-            and "Showing only raid buffs you can cast. Drag or click-to-place to prioritize; check or uncheck to watch."
-            or "No built-in raid buffs match your character's castable spells (you can still add custom buff names below).")
-        or "Drag or click-to-place buffs to prioritize the 3 buff slots on each unit cell. Check or uncheck buffs to watch."
+            and "Showing only buffs you can cast. Drag or click to prioritize; toggle to watch."
+            or "No built-in raid buffs match your class (add custom buffs below).")
+        or "Drag or click to prioritize the 3 buff slots per unit. Toggle to watch."
 
     local panel, totalH = ns.BuildReorderList(self._buffListState, parent, width, {
         items = items,
