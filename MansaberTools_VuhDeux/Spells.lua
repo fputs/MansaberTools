@@ -367,6 +367,102 @@ function Spells.GetDispelColor(dispelName)
     return Spells.DISPEL_COLORS.none
 end
 
+-- Dispel capabilities by learned spell (Classic/Forever + modern), with class fallback
+-- when the spellbook has not populated yet.
+local DISPEL_SPELL_TYPES = {
+    ["remove curse"] = { Curse = true },
+    ["remove lesser curse"] = { Curse = true },
+    ["remove corruption"] = { Curse = true, Poison = true },
+    ["nature's cure"] = { Magic = true, Curse = true, Poison = true },
+    ["cure poison"] = { Poison = true },
+    ["abolish poison"] = { Poison = true },
+    ["dispel magic"] = { Magic = true },
+    ["cure disease"] = { Disease = true },
+    ["abolish disease"] = { Disease = true },
+    ["purify disease"] = { Disease = true },
+    ["cleanse"] = { Magic = true, Poison = true, Disease = true },
+    ["cleanse toxins"] = { Poison = true, Disease = true },
+    ["cure toxins"] = { Poison = true, Disease = true },
+    ["cleanse spirit"] = { Curse = true, Poison = true, Disease = true },
+    ["purify spirit"] = { Magic = true, Curse = true },
+    ["detox"] = { Poison = true, Disease = true },
+    ["naturalize"] = { Magic = true, Poison = true },
+    ["cauterizing flame"] = { Bleed = true, Poison = true, Curse = true, Disease = true },
+    ["expunge"] = { Poison = true },
+}
+
+local CLASS_DISPEL_FALLBACK = {
+    DRUID = { Curse = true, Poison = true },
+    PRIEST = { Magic = true, Disease = true },
+    PALADIN = { Magic = true, Poison = true, Disease = true },
+    SHAMAN = { Poison = true, Disease = true, Curse = true },
+    MAGE = { Curse = true },
+    MONK = { Poison = true, Disease = true, Magic = true },
+    EVOKER = { Poison = true, Magic = true },
+}
+
+local cachedDispelTypes = nil
+local cachedDispelHasAny = nil
+
+function Spells.InvalidateDispelCache()
+    cachedDispelTypes = nil
+    cachedDispelHasAny = nil
+end
+
+function Spells.GetPlayerDispelTypes()
+    if cachedDispelTypes then
+        return cachedDispelTypes, cachedDispelHasAny
+    end
+
+    local classFile = nil
+    if UnitClass then
+        local _, cls = UnitClass("player")
+        classFile = ns.SafeString(cls)
+    end
+
+    local types = {}
+    local spellSet, spellCount = Spells.GetPlayerSpellNameSet()
+    if spellCount and spellCount > 0 then
+        for spellLower, grants in pairs(DISPEL_SPELL_TYPES) do
+            if spellSet[spellLower] then
+                for dtype in pairs(grants) do
+                    types[dtype] = true
+                end
+            end
+        end
+        if spellSet["purify"] then
+            if classFile == "PALADIN" then
+                types.Poison = true
+                types.Disease = true
+            else
+                types.Magic = true
+                types.Disease = true
+            end
+        end
+    elseif classFile and CLASS_DISPEL_FALLBACK[classFile] then
+        for dtype in pairs(CLASS_DISPEL_FALLBACK[classFile]) do
+            types[dtype] = true
+        end
+    end
+
+    local hasAny = next(types) ~= nil
+    cachedDispelTypes = types
+    cachedDispelHasAny = hasAny
+    return types, hasAny
+end
+
+function Spells.CanPlayerDispelType(dispelName)
+    local safe = ns.SafeString(dispelName)
+    if not safe or safe == "" then return false end
+    local types = Spells.GetPlayerDispelTypes()
+    return types[safe] == true
+end
+
+function Spells.PlayerHasAnyDispel()
+    local _, hasAny = Spells.GetPlayerDispelTypes()
+    return hasAny == true
+end
+
 -- Class healing spell suggestions shown in Settings as quick-reference hints only.
 Spells.CLASS_HINTS = {
     DRUID = "Rejuvenation, Regrowth, Healing Touch, Lifebloom, Swiftmend, Wild Growth, Remove Curse, Abolish Poison, Mark of the Wild, Ironbark",

@@ -294,7 +294,7 @@ function Frames:RebuildUnitIndex()
     wipe(self.buttonsByUnit)
     for i = 1, #self.liveButtons do
         local btn = self.liveButtons[i]
-        local u = btn and (btn._unit or (btn.GetAttribute and ns.SafeString(btn:GetAttribute("unit"))))
+        local u = btn and ((btn.GetAttribute and ns.SafeString(btn:GetAttribute("unit"))) or btn._unit)
         if u and u ~= "" then
             btn._unit = u
             if not self.buttonsByUnit[u] then
@@ -1085,6 +1085,8 @@ function Frames:RunAPIProbe()
     local defList = Auras.Fetch(sampleUnit, "HELPFUL|BIG_DEFENSIVE", 4)
     local extList = Auras.Fetch(sampleUnit, "HELPFUL|EXTERNAL_DEFENSIVE", 4)
     local dispList = Auras.Fetch(sampleUnit, "HARMFUL|RAID_PLAYER_DISPELLABLE", 4)
+    local raidDebList = Auras.Fetch(sampleUnit, "HARMFUL|RAID", 4)
+    local allDebList = Auras.Fetch(sampleUnit, "HARMFUL", 8)
 
     local firstHotSecret = "n/a"
     if hotList[1] then
@@ -1092,9 +1094,15 @@ function Frames:RunAPIProbe()
             tostring(ns.IsSecret(hotList[1].name)),
             tostring(ns.IsSecret(hotList[1].duration)))
     end
+    local firstDebSecret = "n/a"
+    if allDebList[1] then
+        firstDebSecret = string.format("name=%s dispel=%s",
+            tostring(ns.IsSecret(allDebList[1].name)),
+            tostring(ns.IsSecret(allDebList[1].dispelName)))
+    end
 
-    add(string.format("  Unit=%s UnitHealthSecret=%s | HoTs=%d (%s) BigDef=%d ExtDef=%d Dispel=%d",
-        sampleUnit, tostring(ns.IsSecret(hp)), #hotList, firstHotSecret, #defList, #extList, #dispList))
+    add(string.format("  Unit=%s UnitHealthSecret=%s | HoTs=%d (%s) BigDef=%d ExtDef=%d Dispel=%d RaidDeb=%d AllDeb=%d (%s)",
+        sampleUnit, tostring(ns.IsSecret(hp)), #hotList, firstHotSecret, #defList, #extList, #dispList, #raidDebList, #allDebList, firstDebSecret))
 
     local c = cfg() or {}
     local pHdr = self.partyHeader
@@ -1129,11 +1137,19 @@ end
 
 -- === Central Event Dispatcher & Lifecycle ===
 
+local function isGroupUnitToken(u)
+    return u == "player" or u:match("^party%d+$") ~= nil or u:match("^raid%d+$") ~= nil
+end
+
 local function dispatchUnitEvent(event, unit)
     if not ns.Enabled("vuhdeux") or Frames.preview.active then return end
     local safeUnit = ns.SafeString(unit)
     if not safeUnit then return end
     local list = Frames.buttonsByUnit[safeUnit]
+    if not list and isGroupUnitToken(safeUnit) then
+        Frames:DiscoverHeaderChildren()
+        list = Frames.buttonsByUnit[safeUnit]
+    end
     if not list then return end
 
     local c = cfg()
@@ -1210,11 +1226,18 @@ local function onEvent(_, event, arg1, _, arg3)
         end
         return
     elseif event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" then
+        Spells.InvalidateDispelCache()
         ClickCast:ApplyAll(Frames.liveButtons)
+        Frames:RefreshAllAuras(inCombatNow())
         ns:Emit("SETTINGS_CHANGED")
         return
     elseif event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
+        Spells.InvalidateDispelCache()
+        Frames:RefreshAllAuras(inCombatNow())
         ns:Emit("SETTINGS_CHANGED")
+        return
+    elseif event == "UPDATE_SHAPESHIFT_FORM" then
+        Frames:RefreshAllAuras(inCombatNow())
         return
     elseif event == "PLAYER_TARGET_CHANGED" then
         local c = cfg()
@@ -1261,7 +1284,7 @@ local EVENTS = {
     "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
-    "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB",
+    "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "UPDATE_SHAPESHIFT_FORM",
 }
 
 function Frames:EnsureEventFrame()

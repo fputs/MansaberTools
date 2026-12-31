@@ -24,18 +24,22 @@ function Auras.Fetch(unit, filter, maxCount)
                     if #out >= limit then break end
                 end
             end
-            return out
+            if #out > 0 then
+                return out
+            end
         end
     end
 
     if C_UnitAuras.GetAuraDataByIndex then
         for i = 1, 40 do
             local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
-            if not ok or aura == nil or ns.IsSecret(aura) then
+            if not ok or aura == nil then
                 break
             end
-            out[#out + 1] = aura
-            if #out >= limit then break end
+            if not ns.IsSecret(aura) then
+                out[#out + 1] = aura
+                if #out >= limit then break end
+            end
         end
     end
 
@@ -144,22 +148,66 @@ function Auras.ApplyStacks(iconFrame, unit, aura)
     countText:Hide()
 end
 
+local cachedDispelCurve = false
+
+local function getDispelColorCurve()
+    if cachedDispelCurve ~= false then
+        return cachedDispelCurve
+    end
+    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor) then
+        cachedDispelCurve = nil
+        return nil
+    end
+    local ok, curve = pcall(C_CurveUtil.CreateColorCurve)
+    if not ok or not curve or not curve.AddPoint then
+        cachedDispelCurve = nil
+        return nil
+    end
+    if curve.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then
+        pcall(curve.SetType, curve, Enum.LuaCurveType.Step)
+    end
+    local dt = Enum and Enum.AuraDispelType
+    local points = {
+        { (dt and dt.None) or 0, Spells.DISPEL_COLORS.none },
+        { (dt and dt.Magic) or 1, Spells.DISPEL_COLORS.Magic },
+        { (dt and dt.Curse) or 2, Spells.DISPEL_COLORS.Curse },
+        { (dt and dt.Disease) or 3, Spells.DISPEL_COLORS.Disease },
+        { (dt and dt.Poison) or 4, Spells.DISPEL_COLORS.Poison },
+        { (dt and dt.Bleed) or 11, Spells.DISPEL_COLORS.Bleed },
+    }
+    for i = 1, #points do
+        local col = points[i][2]
+        local okC, cObj = pcall(CreateColor, col[1], col[2], col[3], 1)
+        if okC and cObj then
+            pcall(curve.AddPoint, curve, points[i][1], cObj)
+        end
+    end
+    cachedDispelCurve = curve
+    return curve
+end
+
 function Auras.ApplyDispelColor(iconFrame, unit, aura)
     local r, g, b = 0.85, 0.22, 0.22
     local resolved = false
 
-    -- Try Blizzard's secret-safe dispel type color helper if present
+    -- Try Blizzard's secret-safe dispel type color helper (Midnight / Forever 16001)
     if unit and aura and aura.auraInstanceID ~= nil
         and C_UnitAuras and C_UnitAuras.GetAuraDispelTypeColor then
-        local ok, color = pcall(C_UnitAuras.GetAuraDispelTypeColor, unit, aura.auraInstanceID)
+        local curve = getDispelColorCurve()
+        local ok, color
+        if curve then
+            ok, color = pcall(C_UnitAuras.GetAuraDispelTypeColor, unit, aura.auraInstanceID, curve)
+        else
+            ok, color = pcall(C_UnitAuras.GetAuraDispelTypeColor, unit, aura.auraInstanceID)
+        end
         if ok and color and not ns.IsSecret(color) and type(color) == "table" then
             if color.GetRGB then
                 local cr, cg, cb = color:GetRGB()
-                if not ns.IsSecret(cr) and type(cr) == "number" then
+                if cr ~= nil and cg ~= nil and cb ~= nil then
                     r, g, b = cr, cg, cb
                     resolved = true
                 end
-            elseif type(color.r) == "number" then
+            elseif color.r ~= nil and color.g ~= nil and color.b ~= nil then
                 r, g, b = color.r, color.g, color.b
                 resolved = true
             end
@@ -540,43 +588,73 @@ function Auras.UpdateDebuffs(btn, unit, cfg)
     local hasDispellable = false
     local highlightColor = nil
 
-    -- Always query dispellable debuffs first so they take priority and drive highlight color.
+    local function pushDebuff(aura, isDispellable)
+        if recordSeen(seenIDs, aura) then return false end
+        used = used + 1
+        local slot = slots[used]
+        slot:SetAlpha(1)
+        setIconTexture(slot, aura.icon)
+        local col = Auras.ApplyDispelColor(slot, unit, aura)
+        if isDispellable and not hasDispellable then
+            hasDispellable = true
+            highlightColor = col
+        end
+        Auras.ApplyCooldown(slot, unit, aura, true)
+        Auras.ApplyStacks(slot, unit, aura)
+        slot:Show()
+        return true
+    end
+
+    -- 1. Midnight / Forever 12.0 native secret-safe player-dispellable filter.
     local dispellable = Auras.Fetch(unit, "HARMFUL|RAID_PLAYER_DISPELLABLE", maxDebuffs)
     for i = 1, #dispellable do
-        local aura = dispellable[i]
-        if not recordSeen(seenIDs, aura) then
-            used = used + 1
-            local slot = slots[used]
-            slot:SetAlpha(1)
-            setIconTexture(slot, aura.icon)
-            local col = Auras.ApplyDispelColor(slot, unit, aura)
-            if not hasDispellable then
-                hasDispellable = true
-                highlightColor = col
+        pushDebuff(dispellable[i], true)
+        if used >= maxDebuffs then break end
+    end
+
+    -- 2. Classic / Forever fallback: HARMFUL|RAID catches player-dispellable debuffs
+    --    (e.g. Druid curses/poisons in combat or shapeshift) if RAID_PLAYER_DISPELLABLE misses them.
+    if used < maxDebuffs then
+        local raidDisp = Auras.Fetch(unit, "HARMFUL|RAID", maxDebuffs)
+        local playerCanDispel = Spells.PlayerHasAnyDispel()
+        for i = 1, #raidDisp do
+            local aura = raidDisp[i]
+            local allowed = false
+            if aura.dispelName ~= nil and not ns.IsSecret(aura.dispelName) then
+                allowed = Spells.CanPlayerDispelType(aura.dispelName)
+            elseif playerCanDispel then
+                allowed = true
             end
-            Auras.ApplyCooldown(slot, unit, aura, true)
-            Auras.ApplyStacks(slot, unit, aura)
-            slot:Show()
-            if used >= maxDebuffs then break end
+            if allowed then
+                pushDebuff(aura, true)
+                if used >= maxDebuffs then break end
+            end
         end
     end
 
-    -- In "all" mode, fill remaining debuff slots with all harmful auras.
-    if mode == "all" and used < maxDebuffs then
-        local allHarmful = Auras.Fetch(unit, "HARMFUL", 16)
-        for i = 1, #allHarmful do
-            local aura = allHarmful[i]
-            if not recordSeen(seenIDs, aura) then
-                used = used + 1
-                local slot = slots[used]
-                slot:SetAlpha(1)
-                setIconTexture(slot, aura.icon)
-                Auras.ApplyDispelColor(slot, unit, aura)
-                Auras.ApplyCooldown(slot, unit, aura, true)
-                Auras.ApplyStacks(slot, unit, aura)
-                slot:Show()
-                if used >= maxDebuffs then break end
+    -- 3. Non-secret HARMFUL scan: catches dispellable types (Curse, Poison, Magic, Disease)
+    --    directly from dispelName even while shapeshifted or when C-side filters omit a Classic spell.
+    local allHarmful = nil
+    if used < maxDebuffs then
+        allHarmful = Auras.Fetch(unit, "HARMFUL", 16)
+        if Spells.PlayerHasAnyDispel() then
+            for i = 1, #allHarmful do
+                local aura = allHarmful[i]
+                if aura.dispelName ~= nil and not ns.IsSecret(aura.dispelName)
+                    and Spells.CanPlayerDispelType(aura.dispelName) then
+                    pushDebuff(aura, true)
+                    if used >= maxDebuffs then break end
+                end
             end
+        end
+    end
+
+    -- 4. In "all" mode, fill remaining debuff slots with all harmful auras.
+    if mode == "all" and used < maxDebuffs then
+        allHarmful = allHarmful or Auras.Fetch(unit, "HARMFUL", 16)
+        for i = 1, #allHarmful do
+            pushDebuff(allHarmful[i], false)
+            if used >= maxDebuffs then break end
         end
     end
 

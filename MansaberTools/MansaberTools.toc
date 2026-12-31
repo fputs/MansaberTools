@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools
 ## Notes: Core runtime, shared observations, language detection, hooks, shared settings, minimap button and controller framework for the Mansaber Tools suite.
 ## Author: fputs
-## Version: 1.8.0
+## Version: 1.8.1
 ## SavedVariables: MansaberToolsDB
 ## LoadSavedVariablesFirst: true
 ## IconTexture: Interface\AddOns\MansaberTools\Media\AllianceCrest

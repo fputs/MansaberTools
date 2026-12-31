@@ -42,7 +42,7 @@ read_globals = {
     "UnitGroupRolesAssigned", "UnitIsPlayer", "UnitLevel", "UnitName", "UnitRace",
     "C_UnitAuras", "AuraUtil", "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax",
     "UnitPowerType", "UnitPowerPercent", "UnitInRange", "UnitIsVisible", "UnitIsDead", "UnitIsGhost", "UnitIsAFK", "UnitIsUnit",
-    "C_Texture", "GetTexCoordsForRoleSmallCircle",
+    "C_Texture", "GetTexCoordsForRoleSmallCircle", "C_CurveUtil", "CreateColor",
     "PlayerFrame", "PlayerFrame_GetManaBar", "PlayerFrame_ToPlayerArt", "PlayerFrame_ToVehicleArt",
     "TextureKitConstants", "CurveConstants", "UNIT_FRAME_SHOW_HEALTH_ONLY",
     "UnitThreatSituation", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "GetRaidTargetIndex",

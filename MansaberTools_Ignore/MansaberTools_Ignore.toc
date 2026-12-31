@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - Ignore
 ## Notes: Account-wide player and guild ignores, chat spam filtering, recruitment scanner and invite safeguards.
 ## Author: fputs
-## Version: 1.8.0
+## Version: 1.8.1
 ## Dependencies: MansaberTools
 
 IgnoreDB.lua

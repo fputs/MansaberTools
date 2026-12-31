@@ -1022,4 +1022,156 @@ do
     assert(#H.errors == 0)
 end
 
+-- === 11. In-combat debuffs for Druids (HARMFUL|RAID & dispelName fallbacks, GetAuraDataByIndex fallback, ColorCurve, self-heal) ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.units["player"] = { first = "Thalorin", class = "DRUID" }
+        H.units["party1"] = { first = "Ezekiel", class = "PALADIN", role = "TANK", hp = 85, maxHP = 100 }
+        H.spellBookTabs = {
+            {
+                name = "Restoration",
+                offset = 0,
+                items = {
+                    { name = "Remove Curse", subName = "", spellID = 2782, icon = 135952 },
+                    { name = "Cure Poison", subName = "", spellID = 8946, icon = 136067 },
+                },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local Spells = ns.VuhDeux.Spells
+    local child = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+    F:ApplyLayout()
+
+    -- Druid with Remove Curse + Cure Poison can dispel Curse & Poison, NOT Magic or Disease
+    assert(Spells.CanPlayerDispelType("Curse"), "Druid can dispel Curse")
+    assert(Spells.CanPlayerDispelType("Poison"), "Druid can dispel Poison")
+    assert(not Spells.CanPlayerDispelType("Magic"), "Classic Druid cannot dispel Magic")
+    assert(not Spells.CanPlayerDispelType("Disease"), "Classic Druid cannot dispel Disease")
+
+    H.setCombat(true)
+
+    -- Case A: During combat, RAID_PLAYER_DISPELLABLE returns empty, but HARMFUL|RAID has a secret Curse
+    local curvePoints = {}
+    _G.CreateColor = function(r, g, b, a)
+        return {
+            r = r, g = g, b = b, a = a,
+            GetRGB = function(self) return self.r, self.g, self.b end,
+        }
+    end
+    _G.C_CurveUtil = {
+        CreateColorCurve = function()
+            return {
+                SetType = function() end,
+                AddPoint = function(_, x, col) curvePoints[x] = col end,
+            }
+        end,
+    }
+    local origDispelColor = _G.C_UnitAuras.GetAuraDispelTypeColor
+    _G.C_UnitAuras.GetAuraDispelTypeColor = function(_, _, curve)
+        assert(curve ~= nil, "GetAuraDispelTypeColor must pass ColorCurve")
+        local c = curvePoints[2] -- Curse
+        return {
+            GetRGB = function() return H.secret(c.r), H.secret(c.g), H.secret(c.b) end,
+        }
+    end
+
+    H.unitAuras["party1"] = {
+        {
+            auraInstanceID = 801,
+            name = H.secret("Curse of Tongues"),
+            icon = 136140,
+            duration = H.secret(30),
+            expirationTime = H.secret(H.clock + 30),
+            dispelName = H.secret("Curse"),
+            filters = { ["HARMFUL"] = true, ["HARMFUL|RAID"] = true },
+        },
+    }
+    H.fire("UNIT_AURA", "party1")
+    assert(child.debuffIcons[1]:IsShown(), "Druid sees secret Curse via HARMFUL|RAID during combat")
+    eq(child.debuffIcons[1].icon._texture, 136140)
+    assert(child.dispelTint:IsShown(), "Dispel highlight active during combat")
+    assert(ns.IsSecret(child._dispelColor[1]), "Secret ColorCurve RGB passed through cleanly to widget")
+
+    _G.C_UnitAuras.GetAuraDispelTypeColor = origDispelColor
+    _G.C_CurveUtil = nil
+    _G.CreateColor = nil
+
+    -- Case B: Neither RAID_PLAYER_DISPELLABLE nor HARMFUL|RAID matches, but HARMFUL has readable Curse (and Disease ignored)
+    H.unitAuras["party1"] = {
+        {
+            auraInstanceID = 802,
+            name = "Diseased Bite",
+            icon = 132100,
+            duration = 20,
+            expirationTime = H.clock + 20,
+            dispelName = "Disease",
+            filters = { ["HARMFUL"] = true },
+        },
+        {
+            auraInstanceID = 803,
+            name = "Curse of Weakness",
+            icon = 136139,
+            duration = 30,
+            expirationTime = H.clock + 30,
+            dispelName = "Curse",
+            filters = { ["HARMFUL"] = true },
+        },
+    }
+    H.fire("UNIT_AURA", "party1")
+    assert(child.debuffIcons[1]:IsShown(), "Druid sees readable Curse via HARMFUL fallback in combat")
+    eq(child.debuffIcons[1].icon._texture, 136139)
+    assert(not child.debuffIcons[2]:IsShown(), "Disease stays hidden for Druid in dispellable mode")
+
+    -- Case C: C_UnitAuras.GetUnitAuras returns empty in combat while GetAuraDataByIndex returns the Curse
+    local origGetUnitAuras = _G.C_UnitAuras.GetUnitAuras
+    local origGetAuraByIdx = _G.C_UnitAuras.GetAuraDataByIndex
+    _G.C_UnitAuras.GetUnitAuras = function() return {} end
+    _G.C_UnitAuras.GetAuraDataByIndex = function(u, idx, flt)
+        return origGetUnitAuras(u, flt, 40)[idx]
+    end
+    H.unitAuras["party1"] = {
+        {
+            auraInstanceID = 804,
+            name = "Curse of Agony",
+            icon = 136139,
+            duration = 24,
+            expirationTime = H.clock + 24,
+            dispelName = "Curse",
+            filters = { ["HARMFUL"] = true, ["HARMFUL|RAID_PLAYER_DISPELLABLE"] = true },
+        },
+    }
+    H.fire("UNIT_AURA", "party1")
+    assert(child.debuffIcons[1]:IsShown(), "Auras.Fetch falls back to GetAuraDataByIndex when GetUnitAuras returns empty")
+    _G.C_UnitAuras.GetUnitAuras = origGetUnitAuras
+    _G.C_UnitAuras.GetAuraDataByIndex = origGetAuraByIdx
+
+    -- Case D: Self-healing buttonsByUnit when UNIT_AURA arrives for an unindexed party unit during combat
+    wipe(F.buttonsByUnit)
+    H.unitAuras["party1"] = {
+        {
+            auraInstanceID = 805,
+            name = "Poison Bolt",
+            icon = 136066,
+            duration = 12,
+            expirationTime = H.clock + 12,
+            dispelName = "Poison",
+            filters = { ["HARMFUL"] = true, ["HARMFUL|RAID_PLAYER_DISPELLABLE"] = true },
+        },
+    }
+    H.fire("UNIT_AURA", "party1")
+    assert(child.debuffIcons[1]:IsShown(), "dispatchUnitEvent self-heals buttonsByUnit during combat")
+    eq(child.debuffIcons[1].icon._texture, 136066)
+
+    -- Case E: UPDATE_SHAPESHIFT_FORM refreshes auras immediately during combat
+    H.unitAuras["party1"] = {}
+    H.fire("UPDATE_SHAPESHIFT_FORM")
+    assert(not child.debuffIcons[1]:IsShown(), "UPDATE_SHAPESHIFT_FORM refreshes debuffs immediately")
+
+    H.setCombat(false)
+    assert(#H.errors == 0)
+end
+
 print("vuhdeux integration: PASS")
