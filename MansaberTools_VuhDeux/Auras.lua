@@ -245,11 +245,20 @@ local function hideUnused(slots, usedCount)
     end
 end
 
-local function isRaidBuffOutOfCombat(aura)
+local function isRaidBuffOutOfCombat(aura, cfg)
     if not aura then return false end
     local name = ns.SafeString(aura.name)
-    if name and Spells.IsKnownRaidBuffName(name) then
-        return true
+    if name then
+        local group = Spells.MatchRaidBuffName(name)
+        if group then
+            if group.allowInHoTs then
+                -- Spells like Power Word: Shield stay in the caster's HoTs row unless
+                -- the player explicitly enabled watching them in Optional Buffs.
+                local flags = cfg and cfg.buffFlags
+                return flags and flags[group.key] == true or false
+            end
+            return true
+        end
     end
     -- Out-of-combat long-duration / permanent buffs (> 180s or 0 duration) belong in the
     -- Buffs slot rather than the combat HoTs row.
@@ -277,7 +286,7 @@ function Auras.UpdateHoTs(btn, unit, inCombat, cfg)
 
     for i = 1, #raw do
         local aura = raw[i]
-        if inCombat or not isRaidBuffOutOfCombat(aura) then
+        if inCombat or not isRaidBuffOutOfCombat(aura, cfg) then
             used = used + 1
             local slot = slots[used]
             slot:SetAlpha(1)
@@ -311,55 +320,59 @@ local function findMatchingGroup(auraName, groups)
     return nil
 end
 
-function Auras.UpdateBuffs(btn, unit, inCombat, cfg)
+local function positionBuffSlots(btn, slots, defCount, cfg)
+    if not btn or not btn.overlay or not slots then return end
+    local hotSize = (cfg and cfg.hotIconSize) or 16
+    local buffSize = math.max(12, hotSize - 2)
+    local defSize = (cfg and cfg.defIconSize) or 22
+    local baseOffset = (defCount and defCount > 0) and (defCount * (defSize + 2)) or 0
+    if btn._buffOffsetX == baseOffset and btn._buffOffsetSize == buffSize then
+        return
+    end
+    btn._buffOffsetX = baseOffset
+    btn._buffOffsetSize = buffSize
+    for i = 1, #slots do
+        local slot = slots[i]
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", btn.overlay, "TOPLEFT", 2 + baseOffset + (i - 1) * (buffSize + 2), -2)
+    end
+end
+
+function Auras.UpdateBuffs(btn, unit, inCombat, cfg, defCount)
     local slots = btn and btn.buffIcons
     if not slots then return 0 end
 
-    -- Hide optional buffs completely when disabled or hidden in combat.
+    -- Hide optional buffs completely when disabled.
     if not (cfg and cfg.showBuffs) or not unit then
-        hideUnused(slots, 0)
-        return 0
-    end
-    if inCombat and cfg.hideBuffsInCombat ~= false then
         hideUnused(slots, 0)
         return 0
     end
 
     local mode = cfg.buffDisplayMode or "active"
-    if inCombat and mode == "missing" then
-        -- Missing-buff evaluation requires readable aura names; stay hidden during combat.
-        hideUnused(slots, 0)
-        return 0
+    local hideLongInCombat = inCombat and (cfg.hideBuffsInCombat ~= false or mode == "missing")
+    local watched = Spells.GetWatchedBuffGroups(cfg)
+    if hideLongInCombat then
+        -- Long raid buffs hide in combat (and Missing mode is OOC-only), while short-lived
+        -- combat utility buffs (Innervate, Blessing of Freedom, Power Infusion, Fear Ward,
+        -- Divine Intervention, Mana Tide Totem, etc.) remain visible mid-fight.
+        local combatWatched = {}
+        for i = 1, #watched do
+            if watched[i].showInCombat then
+                combatWatched[#combatWatched + 1] = watched[i]
+            end
+        end
+        watched = combatWatched
+        if #watched == 0 then
+            hideUnused(slots, 0)
+            return 0
+        end
     end
+
+    positionBuffSlots(btn, slots, defCount or 0, cfg)
 
     local maxBuffs = #slots
-    local watched = Spells.GetWatchedBuffGroups(cfg)
     local used = 0
 
-    if inCombat then
-        -- Combat active mode when user opted to keep buffs visible during combat:
-        -- use C-side HELPFUL|RAID (or HELPFUL|PLAYER|RAID when onlyCastableBuffs is enabled).
-        local combatFilter = cfg.onlyCastableBuffs and "HELPFUL|PLAYER|RAID" or "HELPFUL|RAID"
-        local raw = Auras.Fetch(unit, combatFilter, maxBuffs)
-        for i = 1, #raw do
-            local aura = raw[i]
-            used = used + 1
-            local slot = slots[used]
-            slot:SetAlpha(1)
-            setIconTexture(slot, aura.icon)
-            if slot.SetBackdropBorderColor then
-                slot:SetBackdropBorderColor(0.35, 0.72, 0.95, 0.9)
-            end
-            Auras.ApplyCooldown(slot, unit, aura, false)
-            Auras.ApplyStacks(slot, unit, aura)
-            slot:Show()
-            if used >= maxBuffs then break end
-        end
-        hideUnused(slots, used)
-        return used
-    end
-
-    -- Out of combat: inspect unit buffs cleanly
     local allHelpful = Auras.Fetch(unit, "HELPFUL", 40)
     local seenSecret = false
     local presentByKey = {}
@@ -376,14 +389,14 @@ function Auras.UpdateBuffs(btn, unit, inCombat, cfg)
         end
     end
 
-    if mode == "missing" then
+    if not inCombat and mode == "missing" then
         if seenSecret then
             hideUnused(slots, 0)
             return 0
         end
         for i = 1, #watched do
             local g = watched[i]
-            if not presentByKey[g.key] then
+            if not g.skipMissing and not presentByKey[g.key] then
                 used = used + 1
                 local slot = slots[used]
                 slot:SetAlpha(0.72)
@@ -404,9 +417,13 @@ function Auras.UpdateBuffs(btn, unit, inCombat, cfg)
             end
         end
     else
-        -- Active mode out of combat
-        if seenSecret and not next(presentByKey) then
-            local raw = Auras.Fetch(unit, "HELPFUL|RAID", maxBuffs)
+        -- Active mode (OOC, or in combat):
+        -- Match readable HELPFUL auras against the active watched buff list first.
+        -- Only fall back to C-side HELPFUL|RAID when long raid buffs are allowed in combat
+        -- (otherwise HELPFUL|RAID would leak hidden long buffs when aura names are secret).
+        if not hideLongInCombat and (seenSecret or (inCombat and #allHelpful == 0)) and not next(presentByKey) then
+            local combatFilter = cfg.onlyCastableBuffs and "HELPFUL|PLAYER|RAID" or "HELPFUL|RAID"
+            local raw = Auras.Fetch(unit, combatFilter, maxBuffs)
             for i = 1, #raw do
                 local aura = raw[i]
                 used = used + 1
@@ -512,7 +529,7 @@ function Auras.UpdateDefensives(btn, unit, inCombat, cfg)
     local collected = {}
     local allowSecretFilter = isUnitVisibleForSecretDefensives(unit)
 
-    -- 1. External defensives (Ironbark, Pain Suppression, Blessing of Protection, etc.)
+    -- 1. External defensives (Blessing of Protection, Blessing of Sacrifice)
     local externals = Auras.Fetch(unit, "HELPFUL|EXTERNAL_DEFENSIVE", maxDefs)
     for i = 1, #externals do
         local aura = externals[i]
@@ -664,8 +681,8 @@ end
 
 function Auras.UpdateUnit(btn, unit, inCombat, cfg)
     Auras.UpdateHoTs(btn, unit, inCombat, cfg)
-    Auras.UpdateBuffs(btn, unit, inCombat, cfg)
-    Auras.UpdateDefensives(btn, unit, inCombat, cfg)
+    local defCount = Auras.UpdateDefensives(btn, unit, inCombat, cfg)
+    Auras.UpdateBuffs(btn, unit, inCombat, cfg, defCount)
     local _, hasDispellable, dispelColor = Auras.UpdateDebuffs(btn, unit, cfg)
     return hasDispellable, dispelColor
 end

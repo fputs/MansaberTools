@@ -4,8 +4,9 @@ ns.VuhDeux = ns.VuhDeux or {}
 local Spells = {}
 ns.VuhDeux.Spells = Spells
 
--- Group-equivalent raid buffs so e.g. Mark of the Wild and Gift of the Wild
--- satisfy the same watched buff slot.
+-- Group-equivalent raid & utility buffs (WoW Forever).
+-- Short combat buffs set skipMissing = true (no OOC missing-buff reminder) and
+-- showInCombat = true (stay visible mid-fight even when long raid buffs hide in combat).
 Spells.RAID_BUFFS = {
     {
         key = "motw",
@@ -14,6 +15,82 @@ Spells.RAID_BUFFS = {
         icon = 136078,
         spells = { "Mark of the Wild", "Gift of the Wild" },
         defaultOn = true,
+    },
+    {
+        key = "innervate",
+        label = "Innervate",
+        class = "DRUID",
+        icon = 136048,
+        spells = { "Innervate" },
+        defaultOn = true,
+        skipMissing = true,
+        showInCombat = true,
+    },
+    {
+        key = "freedom",
+        label = "Blessing of Freedom",
+        class = "PALADIN",
+        icon = 135968,
+        spells = { "Blessing of Freedom" },
+        defaultOn = true,
+        skipMissing = true,
+        showInCombat = true,
+    },
+    {
+        key = "divine_intervention",
+        label = "Divine Intervention",
+        class = "PALADIN",
+        icon = 136107,
+        spells = { "Divine Intervention" },
+        defaultOn = true,
+        skipMissing = true,
+        showInCombat = true,
+    },
+    {
+        key = "power_infusion",
+        label = "Power Infusion",
+        class = "PRIEST",
+        icon = 135939,
+        spells = { "Power Infusion" },
+        defaultOn = true,
+        skipMissing = true,
+        showInCombat = true,
+    },
+    {
+        key = "fear_ward",
+        label = "Fear Ward",
+        class = "PRIEST",
+        icon = 135903,
+        spells = { "Fear Ward" },
+        defaultOn = true,
+        skipMissing = true,
+        showInCombat = true,
+    },
+    {
+        key = "mana_tide",
+        label = "Mana Tide Totem",
+        class = "SHAMAN",
+        icon = 135861,
+        spells = { "Mana Tide Totem" },
+        defaultOn = true,
+        skipMissing = true,
+        showInCombat = true,
+    },
+    {
+        key = "soulstone",
+        label = "Soulstone Resurrection",
+        class = "WARLOCK",
+        icon = 136210,
+        spells = { "Soulstone Resurrection" },
+        castSpells = {
+            "Create Soulstone (Minor)",
+            "Create Soulstone (Lesser)",
+            "Create Soulstone",
+            "Create Soulstone (Greater)",
+            "Create Soulstone (Major)",
+        },
+        defaultOn = true,
+        skipMissing = true,
     },
     {
         key = "fortitude",
@@ -48,6 +125,17 @@ Spells.RAID_BUFFS = {
         defaultOn = false,
     },
     {
+        key = "pws",
+        label = "Power Word: Shield",
+        class = "PRIEST",
+        icon = 135940,
+        spells = { "Power Word: Shield" },
+        defaultOn = false,
+        skipMissing = true,
+        showInCombat = true,
+        allowInHoTs = true,
+    },
+    {
         key = "thorns",
         label = "Thorns",
         class = "DRUID",
@@ -80,6 +168,14 @@ Spells.RAID_BUFFS = {
         defaultOn = false,
     },
     {
+        key = "light",
+        label = "Blessing of Light",
+        class = "PALADIN",
+        icon = 135944,
+        spells = { "Blessing of Light", "Greater Blessing of Light" },
+        defaultOn = false,
+    },
+    {
         key = "salvation",
         label = "Blessing of Salvation",
         class = "PALADIN",
@@ -94,6 +190,52 @@ Spells.RAID_BUFFS = {
         icon = 136051,
         spells = { "Blessing of Sanctuary", "Greater Blessing of Sanctuary" },
         defaultOn = false,
+    },
+    {
+        key = "amplify_magic",
+        label = "Amplify Magic",
+        class = "MAGE",
+        icon = 135907,
+        spells = { "Amplify Magic" },
+        defaultOn = false,
+        skipMissing = true,
+    },
+    {
+        key = "dampen_magic",
+        label = "Dampen Magic",
+        class = "MAGE",
+        icon = 136006,
+        spells = { "Dampen Magic" },
+        defaultOn = false,
+        skipMissing = true,
+    },
+    {
+        key = "battle_shout",
+        label = "Battle Shout",
+        class = "WARRIOR",
+        icon = 132333,
+        spells = { "Battle Shout" },
+        defaultOn = false,
+    },
+    {
+        key = "recklessness",
+        label = "Recklessness",
+        class = "WARRIOR",
+        icon = 132110,
+        spells = { "Recklessness" },
+        defaultOn = false,
+        skipMissing = true,
+        showInCombat = true,
+    },
+    {
+        key = "death_wish",
+        label = "Death Wish",
+        class = "WARRIOR",
+        icon = 136147,
+        spells = { "Death Wish" },
+        defaultOn = false,
+        skipMissing = true,
+        showInCombat = true,
     },
 }
 
@@ -217,8 +359,9 @@ function Spells.CanPlayerCastBuffGroup(group, spellSet, spellCount)
         spellSet, spellCount = Spells.GetPlayerSpellNameSet()
     end
     if spellCount and spellCount > 0 then
-        for i = 1, #(group.spells or {}) do
-            if spellSet[string.lower(group.spells[i])] then
+        local candidates = group.castSpells or group.spells or {}
+        for i = 1, #candidates do
+            if spellSet[string.lower(candidates[i])] then
                 return true
             end
         end
@@ -290,20 +433,11 @@ function Spells.GetWatchedBuffGroups(cfg)
     return out
 end
 
--- Non-secret fallback catalog for major personal and external defensives.
+-- Non-secret fallback catalog for major personal and external defensives (WoW Forever).
 -- Supplements Blizzard's native HELPFUL|BIG_DEFENSIVE and HELPFUL|EXTERNAL_DEFENSIVE filters.
 Spells.EXTERNAL_DEFENSIVES = {
-    ["ironbark"] = true,
-    ["pain suppression"] = true,
-    ["guardian spirit"] = true,
-    ["power word: barrier"] = true,
     ["blessing of protection"] = true,
-    ["hand of protection"] = true,
     ["blessing of sacrifice"] = true,
-    ["hand of sacrifice"] = true,
-    ["life cocoon"] = true,
-    ["spirit link"] = true,
-    ["intervene"] = true,
 }
 
 Spells.PERSONAL_DEFENSIVES = {
@@ -311,25 +445,12 @@ Spells.PERSONAL_DEFENSIVES = {
     ["last stand"] = true,
     ["shield block"] = true,
     ["barkskin"] = true,
-    ["survival instincts"] = true,
     ["frenzied regeneration"] = true,
     ["divine shield"] = true,
     ["divine protection"] = true,
-    ["ardent defender"] = true,
     ["ice block"] = true,
     ["evasion"] = true,
-    ["cloak of shadows"] = true,
     ["deterrence"] = true,
-    ["aspect of the turtle"] = true,
-    ["dispersion"] = true,
-    ["astral shift"] = true,
-    ["unending resolve"] = true,
-    ["anti-magic shell"] = true,
-    ["icebound fortitude"] = true,
-    ["vampiric blood"] = true,
-    ["fortifying brew"] = true,
-    ["dampen harm"] = true,
-    ["diffuse magic"] = true,
     ["feint"] = true,
     ["desperate prayer"] = true,
 }
@@ -367,38 +488,26 @@ function Spells.GetDispelColor(dispelName)
     return Spells.DISPEL_COLORS.none
 end
 
--- Dispel capabilities by learned spell (Classic/Forever + modern), with class fallback
+-- Dispel capabilities by learned spell (WoW Forever), with class fallback
 -- when the spellbook has not populated yet.
 local DISPEL_SPELL_TYPES = {
     ["remove curse"] = { Curse = true },
     ["remove lesser curse"] = { Curse = true },
-    ["remove corruption"] = { Curse = true, Poison = true },
-    ["nature's cure"] = { Magic = true, Curse = true, Poison = true },
     ["cure poison"] = { Poison = true },
     ["abolish poison"] = { Poison = true },
     ["dispel magic"] = { Magic = true },
     ["cure disease"] = { Disease = true },
     ["abolish disease"] = { Disease = true },
-    ["purify disease"] = { Disease = true },
     ["cleanse"] = { Magic = true, Poison = true, Disease = true },
-    ["cleanse toxins"] = { Poison = true, Disease = true },
-    ["cure toxins"] = { Poison = true, Disease = true },
-    ["cleanse spirit"] = { Curse = true, Poison = true, Disease = true },
-    ["purify spirit"] = { Magic = true, Curse = true },
-    ["detox"] = { Poison = true, Disease = true },
-    ["naturalize"] = { Magic = true, Poison = true },
-    ["cauterizing flame"] = { Bleed = true, Poison = true, Curse = true, Disease = true },
-    ["expunge"] = { Poison = true },
+    ["purify"] = { Poison = true, Disease = true },
 }
 
 local CLASS_DISPEL_FALLBACK = {
     DRUID = { Curse = true, Poison = true },
     PRIEST = { Magic = true, Disease = true },
     PALADIN = { Magic = true, Poison = true, Disease = true },
-    SHAMAN = { Poison = true, Disease = true, Curse = true },
+    SHAMAN = { Poison = true, Disease = true },
     MAGE = { Curse = true },
-    MONK = { Poison = true, Disease = true, Magic = true },
-    EVOKER = { Poison = true, Magic = true },
 }
 
 local cachedDispelTypes = nil
@@ -430,15 +539,6 @@ function Spells.GetPlayerDispelTypes()
                 end
             end
         end
-        if spellSet["purify"] then
-            if classFile == "PALADIN" then
-                types.Poison = true
-                types.Disease = true
-            else
-                types.Magic = true
-                types.Disease = true
-            end
-        end
     elseif classFile and CLASS_DISPEL_FALLBACK[classFile] then
         for dtype in pairs(CLASS_DISPEL_FALLBACK[classFile]) do
             types[dtype] = true
@@ -463,14 +563,12 @@ function Spells.PlayerHasAnyDispel()
     return hasAny == true
 end
 
--- Class healing spell suggestions shown in Settings as quick-reference hints only.
+-- Class healing spell suggestions shown in Settings as quick-reference hints only (WoW Forever).
 Spells.CLASS_HINTS = {
-    DRUID = "Rejuvenation, Regrowth, Healing Touch, Lifebloom, Swiftmend, Wild Growth, Remove Curse, Abolish Poison, Mark of the Wild, Ironbark",
-    PRIEST = "Renew, Flash Heal, Greater Heal, Power Word: Shield, Prayer of Mending, Dispel Magic, Abolish Disease, Power Word: Fortitude, Pain Suppression",
-    PALADIN = "Flash of Light, Holy Light, Holy Shock, Cleanse, Blessing of Protection, Blessing of Sacrifice, Blessing of Kings",
-    SHAMAN = "Healing Wave, Lesser Healing Wave, Chain Heal, Riptide, Earth Shield, Cure Poison, Cure Disease, Cleanse Spirit",
-    MONK = "Renewing Mist, Enveloping Mist, Vivify, Soothing Mist, Detox, Life Cocoon",
-    EVOKER = "Reversion, Echo, Living Flame, Verdant Embrace, Naturalize, Time Dilation",
+    DRUID = "Rejuvenation, Regrowth, Healing Touch, Swiftmend, Remove Curse, Abolish Poison, Mark of the Wild, Innervate, Thorns",
+    PRIEST = "Renew, Flash Heal, Greater Heal, Power Word: Shield, Dispel Magic, Abolish Disease, Power Word: Fortitude, Fear Ward, Power Infusion",
+    PALADIN = "Flash of Light, Holy Light, Holy Shock, Cleanse, Blessing of Protection, Blessing of Freedom, Blessing of Sacrifice, Blessing of Kings",
+    SHAMAN = "Healing Wave, Lesser Healing Wave, Chain Heal, Cure Poison, Cure Disease",
 }
 
 local SKIP_NON_CAST_SPELLS = {

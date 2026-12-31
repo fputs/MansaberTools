@@ -176,13 +176,13 @@ do
                 applications = 1,
                 filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true },
             },
-            -- Stacked HoT (Lifebloom 3 stacks)
+            -- Stacked HoT (Regrowth with 3 stacks to verify stack counter rendering)
             {
                 auraInstanceID = 102,
-                name = "Lifebloom",
-                icon = 134206,
-                duration = 7,
-                expirationTime = H.clock + 5,
+                name = "Regrowth",
+                icon = 136085,
+                duration = 21,
+                expirationTime = H.clock + 15,
                 applications = 3,
                 filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true },
             },
@@ -196,13 +196,13 @@ do
                 applications = 1,
                 filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|RAID"] = true },
             },
-            -- External Defensive (Ironbark)
+            -- External Defensive (Blessing of Protection)
             {
                 auraInstanceID = 104,
-                name = "Ironbark",
-                icon = 572025,
-                duration = 12,
-                expirationTime = H.clock + 9,
+                name = "Blessing of Protection",
+                icon = 135964,
+                duration = 10,
+                expirationTime = H.clock + 8,
                 applications = 1,
                 filters = { ["HELPFUL"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true },
             },
@@ -243,23 +243,23 @@ do
     local child = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
     F:ApplyLayout()
 
-    -- HoTs: Rejuvenation + Lifebloom shown (Mark of the Wild excluded from HoT row!)
+    -- HoTs: Rejuvenation + Regrowth shown (Mark of the Wild excluded from HoT row!)
     assert(child.hotIcons[1]:IsShown(), "HoT 1 (Rejuv) shown")
     eq(child.hotIcons[1].icon._texture, 136081)
     eq(child.hotIcons[1].cooldown._drawSwipe, true, "spinning clock wheel enabled")
     eq(child.hotIcons[1].cooldown._hideCountdown, false, "countdown numbers to 0 enabled")
     eq(child.hotIcons[1].cooldown._cdDur, 15)
-    assert(child.hotIcons[2]:IsShown(), "HoT 2 (Lifebloom) shown")
-    eq(child.hotIcons[2].count:GetText(), "3", "Lifebloom stack count")
+    assert(child.hotIcons[2]:IsShown(), "HoT 2 (Regrowth) shown")
+    eq(child.hotIcons[2].count:GetText(), "3", "Regrowth stack count")
     assert(not child.hotIcons[3]:IsShown(), "Mark of the Wild must NOT appear in HoT slots")
 
     -- Optional Buffs: Mark of the Wild shown out of combat
     assert(child.buffIcons[1]:IsShown(), "Mark of the Wild shown out of combat")
     eq(child.buffIcons[1].icon._texture, 136078)
 
-    -- Defensives: Ironbark (external) + Shield Wall (personal) both shown
-    assert(child.defIcons[1]:IsShown(), "Ironbark defensive shown")
-    eq(child.defIcons[1].icon._texture, 572025)
+    -- Defensives: Blessing of Protection (external) + Shield Wall (personal) both shown
+    assert(child.defIcons[1]:IsShown(), "Blessing of Protection defensive shown")
+    eq(child.defIcons[1].icon._texture, 135964)
     eq(child.defIcons[1].cooldown._drawSwipe, true)
     assert(child.defIcons[2]:IsShown(), "Shield Wall defensive shown")
     eq(child.defIcons[2].icon._texture, 132362)
@@ -1171,6 +1171,330 @@ do
     assert(not child.debuffIcons[1]:IsShown(), "UPDATE_SHAPESHIFT_FORM refreshes debuffs immediately")
 
     H.setCombat(false)
+    assert(#H.errors == 0)
+end
+
+-- === 12. Innervate treated like Mark of the Wild / Thorns in Watched Raid Buffs ===
+do
+    -- Scenario A: Priest healer receiving Innervate from a Druid (even while already having MotW, Fort, Intellect)
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.units["player"] = { first = "Seraph", class = "PRIEST", role = "HEALER", hp = 95, maxHP = 100 }
+        H.units["party1"] = { first = "Thalorin", class = "DRUID", role = "DAMAGER", hp = 90, maxHP = 100 }
+        H.unitAuras["player"] = {
+            {
+                auraInstanceID = 901,
+                name = "Mark of the Wild",
+                icon = 136078,
+                duration = 1800,
+                expirationTime = H.clock + 1700,
+                filters = { ["HELPFUL"] = true },
+            },
+            {
+                auraInstanceID = 902,
+                name = "Power Word: Fortitude",
+                icon = 135987,
+                duration = 1800,
+                expirationTime = H.clock + 1700,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|RAID"] = true },
+            },
+            {
+                auraInstanceID = 903,
+                name = "Arcane Intellect",
+                icon = 135932,
+                duration = 1800,
+                expirationTime = H.clock + 1700,
+                filters = { ["HELPFUL"] = true },
+            },
+            {
+                auraInstanceID = 904,
+                name = "Innervate",
+                icon = 136048,
+                duration = 20,
+                expirationTime = H.clock + 18,
+                filters = { ["HELPFUL"] = true },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local child = H.spawnHeaderUnit(F.partyHeader, 1, "player")
+    F:ApplyLayout()
+
+    -- Innervate is enabled by default and shown in buffIcons (prioritized so it appears even with MotW/Fort/Int)
+    eq(ns.db.vuhdeux.buffFlags.innervate, true, "Innervate watched by default")
+    assert(child.buffIcons[1]:IsShown() and child.buffIcons[1].icon._texture == 136078, "MotW in buff slot 1")
+    assert(child.buffIcons[2]:IsShown() and child.buffIcons[2].icon._texture == 136048, "Innervate in buff slot 2")
+    assert(child.buffIcons[3]:IsShown() and child.buffIcons[3].icon._texture == 135987, "Fortitude in buff slot 3")
+    assert(not child.hotIcons[1]:IsShown(), "Innervate from another player must not appear in HoTs")
+    assert(not child.defIcons[1]:IsShown(), "Innervate must not appear in Defensives")
+
+    -- Combat with hideBuffsInCombat == true (default):
+    -- Long raid buffs (MotW, Fortitude, Intellect) hide in combat, while short combat buffs (Innervate) stay visible!
+    H.setCombat(true)
+    assert(child.buffIcons[1]:IsShown() and child.buffIcons[1].icon._texture == 136048, "Innervate stays visible during combat even when hideBuffsInCombat=true")
+    assert(not child.buffIcons[2]:IsShown(), "Long raid buffs (MotW/Fort/Int) stay hidden during combat")
+
+    -- Combat with hideBuffsInCombat == false: readable HELPFUL scan shows MotW, Innervate, and Fortitude
+    -- even though HELPFUL|RAID on a Priest only returns Fortitude!
+    ns.db.vuhdeux.hideBuffsInCombat = false
+    F:RefreshAllAuras(true)
+    assert(child.buffIcons[1]:IsShown() and child.buffIcons[1].icon._texture == 136078, "MotW shown in combat when hideBuffsInCombat=false")
+    assert(child.buffIcons[2]:IsShown() and child.buffIcons[2].icon._texture == 136048, "Innervate shown in combat on healer when hideBuffsInCombat=false")
+
+    -- Combat with secret aura names:
+    -- When hideBuffsInCombat == false, falls back cleanly to HELPFUL|RAID without errors;
+    -- when hideBuffsInCombat == true, does NOT leak long HELPFUL|RAID buffs.
+    H.unitAuras["player"] = {
+        {
+            auraInstanceID = 905,
+            name = H.secret("Power Word: Fortitude"),
+            icon = 135987,
+            duration = H.secret(1800),
+            expirationTime = H.secret(H.clock + 1700),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|RAID"] = true },
+        },
+    }
+    F:RefreshAllAuras(true)
+    assert(child.buffIcons[1]:IsShown() and child.buffIcons[1].icon._texture == 135987, "secret combat buffs fall back cleanly to HELPFUL|RAID when hideBuffsInCombat=false")
+    ns.db.vuhdeux.hideBuffsInCombat = true
+    F:RefreshAllAuras(true)
+    assert(not child.buffIcons[1]:IsShown(), "secret HELPFUL|RAID long buffs do not leak when hideBuffsInCombat=true")
+    H.setCombat(false)
+
+    -- Missing (OOC) mode must NOT spam a missing-Innervate reminder when a unit has MotW/Fort/Int/Kings
+    H.unitAuras["player"] = {
+        {
+            auraInstanceID = 906,
+            name = "Mark of the Wild",
+            icon = 136078,
+            duration = 1800,
+            expirationTime = H.clock + 1700,
+            filters = { ["HELPFUL"] = true },
+        },
+        {
+            auraInstanceID = 907,
+            name = "Power Word: Fortitude",
+            icon = 135987,
+            duration = 1800,
+            expirationTime = H.clock + 1700,
+            filters = { ["HELPFUL"] = true },
+        },
+        {
+            auraInstanceID = 908,
+            name = "Arcane Intellect",
+            icon = 135932,
+            duration = 1800,
+            expirationTime = H.clock + 1700,
+            filters = { ["HELPFUL"] = true },
+        },
+        {
+            auraInstanceID = 909,
+            name = "Blessing of Kings",
+            icon = 135995,
+            duration = 600,
+            expirationTime = H.clock + 550,
+            filters = { ["HELPFUL"] = true },
+        },
+    }
+    ns.db.vuhdeux.buffDisplayMode = "missing"
+    F:RefreshAllAuras(false)
+    assert(not child.buffIcons[1]:IsShown(), "Innervate does not trigger a missing-buff reminder in Missing (OOC) mode")
+
+    -- Toggle Innervate off in Settings -> Watched Raid Buffs hides it in active mode
+    ns.db.vuhdeux.buffDisplayMode = "active"
+    H.unitAuras["player"] = {
+        {
+            auraInstanceID = 910,
+            name = "Innervate",
+            icon = 136048,
+            duration = 20,
+            expirationTime = H.clock + 18,
+            filters = { ["HELPFUL"] = true },
+        },
+    }
+    F:RefreshAllAuras(false)
+    assert(child.buffIcons[1]:IsShown() and child.buffIcons[1].icon._texture == 136048, "Innervate shown when enabled")
+
+    ns.SettingsUI:Show("vuhdeux", "hots_buffs")
+    local buffPanel = ns.VuhDeux.SettingsUI._buffPanel
+    local innervateRow
+    for _, r in ipairs(buffPanel.rows) do
+        if r:IsShown() and r.label:GetText() == "Innervate" then innervateRow = r end
+    end
+    assert(innervateRow and innervateRow.cb:GetChecked(), "Innervate row shown and checked in Settings")
+    innervateRow.cb:SetChecked(false)
+    innervateRow.cb:GetScript("OnClick")(innervateRow.cb)
+    eq(ns.db.vuhdeux.buffFlags.innervate, false)
+    assert(not child.buffIcons[1]:IsShown(), "unchecking Innervate hides it from buffIcons")
+    ns.SettingsUI:Hide()
+    assert(#H.errors == 0)
+
+    -- Scenario B: Druid casting Innervate on healer — excluded from HoTs, shown in Buffs, included in onlyCastableBuffs
+    local nsDruid = H.load(nil, function()
+        H.groupSize = 5
+        H.units["player"] = { first = "Thalorin", class = "DRUID" }
+        H.units["party1"] = { first = "Seraph", class = "PRIEST", role = "HEALER", hp = 95, maxHP = 100 }
+        H.spellBookTabs = {
+            {
+                name = "Restoration",
+                offset = 0,
+                items = {
+                    { name = "Mark of the Wild", subName = "Rank 7", spellID = 9885, icon = 136078 },
+                    { name = "Thorns", subName = "Rank 6", spellID = 9910, icon = 136104 },
+                    { name = "Innervate", subName = "", spellID = 29166, icon = 136048 },
+                },
+            },
+        }
+        H.unitAuras["party1"] = {
+            {
+                auraInstanceID = 920,
+                name = "Innervate",
+                icon = 136048,
+                duration = 20,
+                expirationTime = H.clock + 19,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local FD = nsDruid.VuhDeux.Frames
+    local healerBtn = H.spawnHeaderUnit(FD.partyHeader, 1, "party1")
+    FD:ApplyLayout()
+
+    assert(not healerBtn.hotIcons[1]:IsShown(), "Druid's own Innervate must appear in Buffs, NOT HoTs")
+    assert(healerBtn.buffIcons[1]:IsShown() and healerBtn.buffIcons[1].icon._texture == 136048, "Druid sees Innervate in Buffs on healer")
+
+    nsDruid.db.vuhdeux.onlyCastableBuffs = true
+    nsDruid.VuhDeux.Spells.EnableCastableBuffFlags(nsDruid.db.vuhdeux)
+    local druidWatched = nsDruid.VuhDeux.Spells.GetWatchedBuffGroups(nsDruid.db.vuhdeux)
+    eq(#druidWatched, 3, "Druid with Innervate learned watches MotW, Innervate, and Thorns")
+    eq(druidWatched[1].key, "motw")
+    eq(druidWatched[2].key, "innervate")
+    eq(druidWatched[3].key, "thorns")
+    assert(#H.errors == 0)
+
+    -- Scenario C: WoW Forever short combat buffs across classes (Freedom, Power Infusion, Fear Ward,
+    -- Divine Intervention, Mana Tide, Soulstone), defIcon offset, PW:S HoT preservation, and Forever-only cleanup
+    local nsF = H.load(nil, function()
+        H.groupSize = 5
+        H.units["player"] = { first = "Seraph", class = "PRIEST", role = "HEALER", hp = 95, maxHP = 100 }
+        H.units["party1"] = { first = "Thorin", class = "WARRIOR", role = "TANK", hp = 80, maxHP = 100 }
+        H.unitAuras["party1"] = {
+            {
+                auraInstanceID = 930,
+                name = "Shield Wall",
+                icon = 132362,
+                duration = 10,
+                expirationTime = H.clock + 8,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true },
+            },
+            {
+                auraInstanceID = 931,
+                name = "Blessing of Freedom",
+                icon = 135968,
+                duration = 14,
+                expirationTime = H.clock + 12,
+                filters = { ["HELPFUL"] = true },
+            },
+            {
+                auraInstanceID = 932,
+                name = "Fear Ward",
+                icon = 135903,
+                duration = 600,
+                expirationTime = H.clock + 500,
+                filters = { ["HELPFUL"] = true },
+            },
+            {
+                auraInstanceID = 933,
+                name = "Power Word: Shield",
+                icon = 135940,
+                duration = 30,
+                expirationTime = H.clock + 25,
+                filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true },
+            },
+            {
+                auraInstanceID = 934,
+                name = "Soulstone Resurrection",
+                icon = 136210,
+                duration = 1800,
+                expirationTime = H.clock + 1500,
+                filters = { ["HELPFUL"] = true },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local FF = nsF.VuhDeux.Frames
+    local SpF = nsF.VuhDeux.Spells
+    local tankBtn = H.spawnHeaderUnit(FF.partyHeader, 1, "party1")
+    FF:ApplyLayout()
+
+    -- Out of combat: Shield Wall in defIcons[1], Freedom/Fear Ward/Soulstone in buffIcons (shifted right past defIcons!),
+    -- and Priest's own Power Word: Shield stays in hotIcons because buffFlags.pws defaults to false!
+    assert(tankBtn.defIcons[1]:IsShown() and tankBtn.defIcons[1].icon._texture == 132362, "Shield Wall in defIcons[1]")
+    assert(tankBtn.buffIcons[1]:IsShown() and tankBtn.buffIcons[1].icon._texture == 135968, "Blessing of Freedom in buffIcons[1]")
+    assert(tankBtn.buffIcons[2]:IsShown() and tankBtn.buffIcons[2].icon._texture == 135903, "Fear Ward in buffIcons[2]")
+    assert(tankBtn.buffIcons[3]:IsShown() and tankBtn.buffIcons[3].icon._texture == 136210, "Soulstone in buffIcons[3]")
+    assert(tankBtn.buffIcons[1]._points[1].x > 22, "buffIcons shifted right so it never overlaps active defIcons")
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 135940, "Priest PW:S stays in HoTs when buffFlags.pws=false")
+
+    -- In combat (hideBuffsInCombat == true): Freedom and Fear Ward stay visible; Soulstone hides!
+    H.setCombat(true)
+    assert(tankBtn.buffIcons[1]:IsShown() and tankBtn.buffIcons[1].icon._texture == 135968, "Blessing of Freedom stays visible in combat")
+    assert(tankBtn.buffIcons[2]:IsShown() and tankBtn.buffIcons[2].icon._texture == 135903, "Fear Ward stays visible in combat")
+    assert(not tankBtn.buffIcons[3]:IsShown(), "Soulstone hides in combat when hideBuffsInCombat=true")
+
+    -- Power Infusion, Divine Intervention, Mana Tide Totem all stay visible in combat
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 935, name = "Power Infusion", icon = 135939, duration = 15, expirationTime = H.clock + 12, filters = { ["HELPFUL"] = true } },
+        { auraInstanceID = 936, name = "Divine Intervention", icon = 136107, duration = 180, expirationTime = H.clock + 170, filters = { ["HELPFUL"] = true } },
+        { auraInstanceID = 937, name = "Mana Tide Totem", icon = 135861, duration = 12, expirationTime = H.clock + 10, filters = { ["HELPFUL"] = true } },
+    }
+    FF:RefreshAllAuras(true)
+    eq(tankBtn.buffIcons[1]._points[1].x, 2, "buffIcons resets to x=2 when defIcons clears")
+    assert(tankBtn.buffIcons[1]:IsShown() and tankBtn.buffIcons[1].icon._texture == 136107, "Divine Intervention shown in combat")
+    assert(tankBtn.buffIcons[2]:IsShown() and tankBtn.buffIcons[2].icon._texture == 135939, "Power Infusion shown in combat")
+    assert(tankBtn.buffIcons[3]:IsShown() and tankBtn.buffIcons[3].icon._texture == 135861, "Mana Tide Totem shown in combat")
+
+    -- Optional default-off combat buffs (Recklessness, Death Wish) stay hidden unless toggled on
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 938, name = "Recklessness", icon = 132110, duration = 15, expirationTime = H.clock + 14, filters = { ["HELPFUL"] = true } },
+        { auraInstanceID = 939, name = "Death Wish", icon = 136147, duration = 30, expirationTime = H.clock + 25, filters = { ["HELPFUL"] = true } },
+    }
+    FF:RefreshAllAuras(true)
+    assert(not tankBtn.buffIcons[1]:IsShown(), "Recklessness/Death Wish off by default")
+    nsF.db.vuhdeux.buffFlags.recklessness = true
+    nsF.db.vuhdeux.buffFlags.death_wish = true
+    FF:RefreshAllAuras(true)
+    assert(tankBtn.buffIcons[1]:IsShown() and tankBtn.buffIcons[1].icon._texture == 132110, "Recklessness shown in combat when enabled")
+    assert(tankBtn.buffIcons[2]:IsShown() and tankBtn.buffIcons[2].icon._texture == 136147, "Death Wish shown in combat when enabled")
+    H.setCombat(false)
+
+    -- Warlock onlyCastableBuffs matches Soulstone Resurrection via Create Soulstone spell
+    local nsLock = H.load(nil, function()
+        H.units["player"] = { first = "Nyx", class = "WARLOCK" }
+        H.spellBookTabs = {
+            {
+                name = "Demonology",
+                offset = 0,
+                items = {
+                    { name = "Create Soulstone (Major)", subName = "", spellID = 20757, icon = 136210 },
+                },
+            },
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+    nsLock.db.vuhdeux.onlyCastableBuffs = true
+    local lockWatched = nsLock.VuhDeux.Spells.GetWatchedBuffGroups(nsLock.db.vuhdeux)
+    eq(#lockWatched, 1, "Warlock with Create Soulstone watches Soulstone Resurrection")
+    eq(lockWatched[1].key, "soulstone")
+
+    -- Non-Forever spells cleaned out from defensives catalog
+    assert(SpF.ClassifyDefensiveName("Blessing of Protection") == "external")
+    assert(SpF.ClassifyDefensiveName("Blessing of Sacrifice") == "external")
+    assert(SpF.ClassifyDefensiveName("Ironbark") == nil, "non-Forever Ironbark removed")
+    assert(SpF.ClassifyDefensiveName("Pain Suppression") == nil, "non-Forever Pain Suppression removed")
+    assert(SpF.ClassifyDefensiveName("Hand of Protection") == nil, "non-Forever Hand alias removed")
+    assert(SpF.ClassifyDefensiveName("Life Cocoon") == nil, "non-Forever Life Cocoon removed")
     assert(#H.errors == 0)
 end
 

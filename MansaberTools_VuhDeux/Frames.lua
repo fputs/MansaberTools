@@ -33,9 +33,9 @@ local BLIZZ_FRAMES = {
 
 local PREVIEW_SAMPLE_UNITS = {
     { name = "Thorin", class = "WARRIOR", role = "TANK", hp = 0.72, mana = 0.40, powerType = 1, mark = 6, aggro = true,
-        hots = { { icon = 136081, rem = 11.4, dur = 15, stacks = 1 }, { icon = 134206, rem = 4.2, dur = 7, stacks = 3 } },
+        hots = { { icon = 136081, rem = 11.4, dur = 15, stacks = 1 }, { icon = 136085, rem = 4.2, dur = 21, stacks = 1 } },
         buffs = { { key = "motw", icon = 136078 } },
-        defs = { { icon = 132362, rem = 8.0, dur = 12, kind = "personal" }, { icon = 572025, rem = 9.5, dur = 12, kind = "external" } },
+        defs = { { icon = 132362, rem = 8.0, dur = 12, kind = "personal" }, { icon = 135964, rem = 9.5, dur = 10, kind = "external" } },
         debuffs = {},
     },
     { name = "Lyra", class = "DRUID", role = "HEALER", hp = 0.96, mana = 0.84, powerType = 0,
@@ -839,11 +839,19 @@ local function renderPreviewCell(cell, sample, idx, c, now)
         for i = 1, #watched do watchedByKey[watched[i].key] = watched[i] end
 
         if c.buffDisplayMode == "missing" then
-            if #sample.buffs == 0 and watched[1] then
+            local sampleMissing = nil
+            for i = 1, #watched do
+                if not watched[i].skipMissing then
+                    sampleMissing = watched[i]
+                    break
+                end
+            end
+            sampleMissing = sampleMissing or watched[1]
+            if #sample.buffs == 0 and sampleMissing then
                 buffUsed = 1
                 local slot = cell.buffIcons[1]
                 slot:SetAlpha(0.72)
-                slot.icon:SetTexture(watched[1].icon or 136078)
+                slot.icon:SetTexture(sampleMissing.icon or 136078)
                 slot:SetBackdropBorderColor(0.95, 0.70, 0.18, 0.95)
                 slot.cooldown:Hide()
                 slot.count:SetText("!")
@@ -869,7 +877,7 @@ local function renderPreviewCell(cell, sample, idx, c, now)
     end
     for i = buffUsed + 1, #cell.buffIcons do cell.buffIcons[i]:Hide() end
 
-    -- Sample Defensives (Shield Wall, Ironbark)
+    -- Sample Defensives (Shield Wall, Blessing of Protection)
     local defUsed = 0
     if c.showDefensives ~= false and not sample.dead then
         for i = 1, math.min(#sample.defs, #cell.defIcons) do

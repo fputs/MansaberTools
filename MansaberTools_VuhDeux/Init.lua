@@ -406,8 +406,8 @@ local VUHDEUX_SETTINGS = {
         options = {
             { type = "header", name = "Your HoTs (Bottom-Right)" },
             vdToggle("showHoTs", "Show your HoTs",
-                "Show your active HoTs (Rejuvenation, Renew, Lifebloom, etc.) with countdown wheels.",
-                "vuhdeux hot hots rejuvenation renew regrowth lifebloom wheel clock"),
+                "Show your active HoTs (Rejuvenation, Regrowth, Renew, etc.) with countdown wheels.",
+                "vuhdeux hot hots rejuvenation renew regrowth abolish poison wheel clock"),
             vdToggle("showHoTCountdown", "Show HoT countdown numbers",
                 "Show seconds over the spinning wheel (uncheck for wheel only).",
                 "vuhdeux hot countdown timer numbers hide remove spinny wheel clock seconds zero"),
@@ -415,17 +415,17 @@ local VUHDEUX_SETTINGS = {
             vdNumber("hotIconSize", "HoT icon size (12-24 px)", "Size of each HoT icon square.", "vuhdeux hot icon size", 12, 24),
             { type = "header", name = "Optional Buffs (Top-Left)" },
             vdToggle("showBuffs", "Show optional buffs",
-                "Show raid buffs (Mark of the Wild, Fortitude, Intellect, Blessings).",
-                "vuhdeux buff buffs mark of the wild fortitude intellect blessings"),
-            vdToggle("hideBuffsInCombat", "Hide buffs during combat",
-                "Hide optional buffs on entering combat and restore them afterward.",
-                "vuhdeux hide buffs combat mark of the wild disappear"),
+                "Show raid & utility buffs (Mark of the Wild, Innervate, Freedom, Power Infusion, Fortitude, Blessings).",
+                "vuhdeux buff buffs mark of the wild innervate freedom divine intervention power infusion fear ward mana tide soulstone fortitude intellect blessings"),
+            vdToggle("hideBuffsInCombat", "Hide long raid buffs during combat",
+                "Hide long raid buffs on entering combat (short combat buffs like Innervate, Freedom, Power Infusion stay visible).",
+                "vuhdeux hide buffs combat mark of the wild innervate freedom disappear"),
             {
                 type = "toggle",
                 key = "vuhdeux.onlyCastableBuffs",
                 name = "Only show buffs I can cast",
                 desc = "Filter watched buffs to spells your class can cast.",
-                keywords = "vuhdeux only castable buffs player class druid mark of the wild thorns fortitude intellect blessings",
+                keywords = "vuhdeux only castable buffs player class druid paladin priest shaman mage warlock warrior mark of the wild innervate freedom power infusion fear ward mana tide soulstone thorns fortitude intellect blessings",
                 get = function() return ns.db and ns.db.vuhdeux and ns.db.vuhdeux.onlyCastableBuffs == true end,
                 set = function(val)
                     if not ns.db or not ns.db.vuhdeux then return end
@@ -443,7 +443,7 @@ local VUHDEUX_SETTINGS = {
             {
                 type = "custom",
                 name = "Watched Raid Buffs",
-                keywords = "vuhdeux mark of the wild fortitude intellect thorns kings might wisdom salvation sanctuary",
+                keywords = "vuhdeux mark of the wild innervate freedom divine intervention power infusion fear ward mana tide soulstone fortitude intellect spirit shadow shield thorns kings might wisdom light salvation sanctuary amplify dampen battle shout recklessness death wish",
                 build = function(parent, width)
                     return SettingsUI:BuildBuffFlagsPanel(parent, width)
                 end,
@@ -470,8 +470,8 @@ local VUHDEUX_SETTINGS = {
         options = {
             { type = "header", name = "Defensives (Center-Left)" },
             vdToggle("showDefensives", "Show party/raid defensives",
-                "Show personal and external defensives (Shield Wall, Ironbark, Barkskin, etc.).",
-                "vuhdeux defensives shield wall ironbark barkskin pain suppression external"),
+                "Show personal and external defensives (Shield Wall, Blessing of Protection, Barkskin, etc.).",
+                "vuhdeux defensives shield wall blessing of protection sacrifice barkskin divine shield ice block external"),
             vdNumber("defIconSize", "Defensive icon size (16-30 px)", "Size of the defensive cooldown badge.", "vuhdeux defensive icon size", 16, 30),
             { type = "header", name = "Debuffs (Top-Right)" },
             mapSelect("debuffMode", "Debuff filter mode",

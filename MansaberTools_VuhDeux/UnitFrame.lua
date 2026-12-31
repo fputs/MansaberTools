@@ -57,8 +57,6 @@ local HEALER_CLASSES = {
     PRIEST = true,
     PALADIN = true,
     SHAMAN = true,
-    MONK = true,
-    EVOKER = true,
 }
 
 local MANA_CLASSES = {
@@ -68,7 +66,6 @@ local MANA_CLASSES = {
     WARLOCK = true,
     PALADIN = true,
     SHAMAN = true,
-    EVOKER = true,
 }
 
 local POWER_FALLBACK = {
@@ -336,7 +333,9 @@ function UnitFrame:LayoutAuraSlots(btn, c, showPower)
         slot:SetPoint("BOTTOMRIGHT", btn.overlay, "BOTTOMRIGHT", -2 - (i - 1) * (hotSize + 2), bottomOffset)
     end
 
-    -- Optional Buffs: top-left, growing right
+    -- Optional Buffs: top-left, growing right (shifted right dynamically if defIcons are active)
+    btn._buffOffsetX = 0
+    btn._buffOffsetSize = buffSize
     for i = 1, #btn.buffIcons do
         local slot = btn.buffIcons[i]
         slot._iconSize = buffSize
