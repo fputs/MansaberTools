@@ -1607,8 +1607,17 @@ do
     eq(tankBtn.hotIcons[1].icon._texture, 135953)
     assert(not tankBtn.hotIcons[2]:IsShown(), "Fortitude and Shadowform must NOT leak into combat HoTs")
 
-    -- 2. Renew with secret duration in combat still stays visible via known HoT name,
-    --    while Inner Fire and fully-secret auras stay excluded; Rejuvenation in both filters is not duplicated.
+    -- 2. Pre-combat long buff (id=973) memoized OOC stays excluded when secret in combat,
+    --    while Renew with secret duration stays visible and Rejuvenation is not duplicated.
+    H.setCombat(false)
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 973, name = "Power Word: Fortitude", icon = 135987, duration = 1800, expirationTime = H.clock + 1750,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+    }
+    F:RefreshAllAuras(false)
+    assert(not tankBtn.hotIcons[1]:IsShown(), "Fortitude excluded OOC and memoized as non-HoT")
+
+    H.setCombat(true)
     H.unitAuras["party1"] = {
         { auraInstanceID = 970, name = "Rejuvenation", icon = 136081, duration = H.secret(12), expirationTime = H.secret(H.clock + 10),
             filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true } },
@@ -1616,13 +1625,13 @@ do
             filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
         { auraInstanceID = 972, name = "Inner Fire", icon = 135926, duration = H.secret(600), expirationTime = H.secret(H.clock + 500),
             filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
-        { auraInstanceID = 973, name = H.secret("Secret Long Buff"), icon = 134400, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1700),
+        { auraInstanceID = 973, name = H.secret("Power Word: Fortitude"), icon = 135987, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1700),
             filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
     }
     F:RefreshAllAuras(true)
     assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 136081, "Rejuvenation shown once from RAID_IN_COMBAT")
     assert(tankBtn.hotIcons[2]:IsShown() and tankBtn.hotIcons[2].icon._texture == 135953, "Renew with secret duration shown from fallback")
-    assert(not tankBtn.hotIcons[3]:IsShown(), "No duplicate Rejuvenation and no Inner Fire / fully-secret leak")
+    assert(not tankBtn.hotIcons[3]:IsShown(), "No duplicate Rejuvenation and no Inner Fire / memoized Fortitude leak")
 
     -- 3. Custom watched Renew (cast by another Priest) stays visible in combat while long custom buffs hide.
     ns.db.vuhdeux.customBuffs = "Renew, Elixir of the Mongoose"
@@ -1798,6 +1807,359 @@ do
     assert(not p1.healPred:IsShown() and not p4.healPred:IsShown(), "disabling showHealPrediction hides preview bars")
     ns.db.vuhdeux.showHealPrediction = true
     F:SetPreview(false)
+    assert(#H.errors == 0)
+end
+
+-- === 16. Secret combat Renew & Power Word: Shield (pre-combat & mid-combat casts) + Priest Weakened Soul ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 2
+        H.units["player"] = { first = "Seraph", class = "PRIEST", guid = "Player-1-0001", hp = 100, maxHP = 100 }
+        H.units["party1"] = { first = "Thorin", class = "WARRIOR", guid = "Player-1-0002", role = "TANK", hp = 80, maxHP = 100 }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local selfBtn = H.spawnHeaderUnit(F.partyHeader, 1, "player")
+    local tankBtn = H.spawnHeaderUnit(F.partyHeader, 2, "party1")
+    F:ApplyLayout()
+
+    -- 1. Out of combat: Priest buffs self & tank with Fortitude, Inner Fire, Shadowform, Renew, PW:S, and tank gets Weakened Soul.
+    H.unitAuras["player"] = {
+        { auraInstanceID = 1001, name = "Power Word: Fortitude", icon = 135987, duration = 1800, expirationTime = H.clock + 1790,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1002, name = "Inner Fire", icon = 135926, duration = 600, expirationTime = H.clock + 590,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1003, name = "Shadowform", icon = 136200, duration = 0, expirationTime = 0,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1004, name = "Renew", icon = 135953, duration = 15, expirationTime = H.clock + 14,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1005, name = "Power Word: Shield", icon = 135940, duration = 30, expirationTime = H.clock + 28,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1006, name = "Weakened Soul", icon = 135871, duration = 15, expirationTime = H.clock + 13,
+            filters = { ["HARMFUL"] = true, ["HARMFUL|PLAYER"] = true } },
+    }
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 2001, name = "Power Word: Fortitude", icon = 135987, duration = 1800, expirationTime = H.clock + 1790,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 2002, name = "Renew", icon = 135953, duration = 15, expirationTime = H.clock + 14,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        -- Weakened Soul cast by ANOTHER priest (only in HARMFUL, not HARMFUL|PLAYER)
+        { auraInstanceID = 2003, name = "Weakened Soul", icon = 135871, duration = 15, expirationTime = H.clock + 12,
+            filters = { ["HARMFUL"] = true } },
+    }
+    F:RefreshAllAuras(false)
+
+    -- OOC: Renew & PW:S show on self (Fort/Inner Fire/Shadowform excluded); Renew shows on tank; Weakened Soul shows on both without dispel tint.
+    assert(selfBtn.hotIcons[1]:IsShown() and selfBtn.hotIcons[1].icon._texture == 135953, "Renew shown on self OOC")
+    assert(selfBtn.hotIcons[2]:IsShown() and selfBtn.hotIcons[2].icon._texture == 135940, "PW:S shown on self OOC")
+    assert(not selfBtn.hotIcons[3]:IsShown(), "Fortitude, Inner Fire, Shadowform excluded OOC")
+    assert(selfBtn.debuffIcons[1]:IsShown() and selfBtn.debuffIcons[1].icon._texture == 135871, "Priest sees own Weakened Soul OOC in dispellable mode")
+    assert(not selfBtn.dispelTint:IsShown(), "Weakened Soul must NOT trigger dispel highlight")
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 135953, "Renew shown on tank OOC")
+    assert(tankBtn.debuffIcons[1]:IsShown() and tankBtn.debuffIcons[1].icon._texture == 135871, "Priest sees another priest's Weakened Soul OOC")
+    assert(not tankBtn.dispelTint:IsShown(), "Weakened Soul must NOT trigger dispel highlight on tank")
+
+    -- 2. Priest enters combat (Forever 16001: all combat aura names & durations turn SECRET, and RAID_IN_COMBAT omits Renew & PW:S).
+    H.auraDurations["player"] = { [1004] = { _opaque = "dur_renew_self" }, [1005] = { _opaque = "dur_pws_self" }, [1006] = { _opaque = "dur_ws_self" } }
+    H.auraDurations["party1"] = { [2002] = { _opaque = "dur_renew_tank" }, [2003] = { _opaque = "dur_ws_tank" } }
+    H.unitAuras["player"] = {
+        { auraInstanceID = 1001, name = H.secret("Power Word: Fortitude"), icon = 135987, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1790),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1002, name = H.secret("Inner Fire"), icon = 135926, duration = H.secret(600), expirationTime = H.secret(H.clock + 590),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1003, name = H.secret("Shadowform"), icon = 136200, duration = H.secret(0), expirationTime = H.secret(0),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1004, name = H.secret("Renew"), icon = 135953, duration = H.secret(15), expirationTime = H.secret(H.clock + 14),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1005, name = H.secret("Power Word: Shield"), icon = 135940, duration = H.secret(30), expirationTime = H.secret(H.clock + 28),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1006, name = H.secret("Weakened Soul"), icon = 135871, duration = H.secret(15), expirationTime = H.secret(H.clock + 13),
+            filters = { ["HARMFUL"] = true, ["HARMFUL|PLAYER"] = true } },
+    }
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 2001, name = H.secret("Power Word: Fortitude"), icon = 135987, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1790),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 2002, name = H.secret("Renew"), icon = 135953, duration = H.secret(15), expirationTime = H.secret(H.clock + 14),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 2003, name = H.secret("Weakened Soul"), icon = 135871, duration = H.secret(15), expirationTime = H.secret(H.clock + 12),
+            filters = { ["HARMFUL"] = true } },
+    }
+    H.setCombat(true)
+    assert(selfBtn.hotIcons[1]:IsShown() and selfBtn.hotIcons[1].icon._texture == 135953, "Pre-combat Renew MUST NOT disappear on combat entry")
+    assert(selfBtn.hotIcons[2]:IsShown() and selfBtn.hotIcons[2].icon._texture == 135940, "Pre-combat PW:S MUST NOT disappear on combat entry")
+    assert(not selfBtn.hotIcons[3]:IsShown(), "Fortitude/Inner Fire/Shadowform stay excluded when secret in combat")
+    assert(selfBtn.debuffIcons[1]:IsShown() and selfBtn.debuffIcons[1].icon._texture == 135871, "Weakened Soul stays visible on self in combat")
+    assert(not selfBtn.dispelTint:IsShown())
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 135953, "Pre-combat Renew stays visible on tank in combat")
+    assert(tankBtn.debuffIcons[1]:IsShown() and tankBtn.debuffIcons[1].icon._texture == 135871, "Memoized Weakened Soul from another priest stays visible in combat")
+
+    -- 3. Priest is mid-combat and casts fresh Renew + Power Word: Shield on tank (brand-new secret auraInstanceIDs + secret spellIDs).
+    H.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-renew", H.secret(25315))
+    H.auraDurations["party1"][2010] = { _opaque = "dur_new_renew" }
+    H.auraDurations["party1"][2011] = { _opaque = "dur_new_pws" }
+    H.auraDurations["party1"][2012] = { _opaque = "dur_new_ws" }
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 2001, name = H.secret("Power Word: Fortitude"), icon = 135987, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1750),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 2010, name = H.secret("Renew"), icon = 135953, duration = H.secret(15), expirationTime = H.secret(H.clock + 15),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 2011, name = H.secret("Power Word: Shield"), icon = 135940, duration = H.secret(30), expirationTime = H.secret(H.clock + 30),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 2012, name = H.secret("Weakened Soul"), icon = 135871, duration = H.secret(15), expirationTime = H.secret(H.clock + 15),
+            filters = { ["HARMFUL"] = true, ["HARMFUL|PLAYER"] = true } },
+    }
+    H.fire("UNIT_AURA", "party1")
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 135953, "Mid-combat cast Renew appears immediately even when secret")
+    assert(tankBtn.hotIcons[2]:IsShown() and tankBtn.hotIcons[2].icon._texture == 135940, "Mid-combat cast PW:S appears immediately even when secret")
+    assert(not tankBtn.hotIcons[3]:IsShown(), "Fortitude stays excluded alongside mid-combat Renew & PW:S")
+    assert(tankBtn.debuffIcons[1]:IsShown() and tankBtn.debuffIcons[1].icon._texture == 135871, "Mid-combat Weakened Soul appears immediately via HARMFUL|PLAYER")
+    assert(tankBtn.debuffIcons[1].cooldown._cdObj ~= nil, "Weakened Soul uses DurationObject countdown wheel in combat")
+    assert(not tankBtn.dispelTint:IsShown(), "Mid-combat Weakened Soul does not trigger dispel tint")
+
+    -- 4. Mid-combat Inner Fire recast (readable spellID) does NOT leak into HoTs, and a subsequent secret Renew still appears.
+    local origGetSpellInfo = _G.GetSpellInfo
+    _G.GetSpellInfo = function(sid)
+        if sid == 10952 then return "Inner Fire" end
+        return origGetSpellInfo and origGetSpellInfo(sid)
+    end
+    H.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-if", 10952)
+    H.unitAuras["player"] = {
+        { auraInstanceID = 1001, name = H.secret("Power Word: Fortitude"), icon = 135987, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1700),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 1020, name = H.secret("Inner Fire"), icon = 135926, duration = H.secret(600), expirationTime = H.secret(H.clock + 600),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+    }
+    H.fire("UNIT_AURA", "player")
+    assert(not selfBtn.hotIcons[1]:IsShown(), "Mid-combat recast Inner Fire classified non-HoT via spellcast and excluded")
+
+    -- Subsequent secret Renew cast clears stale non-HoT cast classification and appears immediately.
+    H.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-renew-2", H.secret(25315))
+    H.unitAuras["player"][#H.unitAuras["player"] + 1] = {
+        auraInstanceID = 1021, name = H.secret("Renew"), icon = 135953, duration = H.secret(15), expirationTime = H.secret(H.clock + 15),
+        filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true },
+    }
+    H.fire("UNIT_AURA", "player")
+    assert(selfBtn.hotIcons[1]:IsShown() and selfBtn.hotIcons[1].icon._texture == 135953, "Secret Renew after Inner Fire appears immediately")
+    assert(not selfBtn.hotIcons[2]:IsShown(), "Inner Fire stays excluded")
+    _G.GetSpellInfo = origGetSpellInfo
+
+    -- 5. Paladin casting a fully-secret Seal mid-combat does NOT leak into HoTs, and non-Priests do NOT show Weakened Soul in dispellable mode.
+    H.units["player"] = { first = "Bram", class = "PALADIN", guid = "Player-1-0003", hp = 100, maxHP = 100 }
+    ns.VuhDeux.Auras.ResetMemo()
+    H.unitAuras["player"] = {
+        { auraInstanceID = 3001, name = H.secret("Seal of Righteousness"), icon = 132325, duration = H.secret(30), expirationTime = H.secret(H.clock + 30),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 3002, name = "Weakened Soul", icon = 135871, duration = 15, expirationTime = H.clock + 14,
+            filters = { ["HARMFUL"] = true } },
+    }
+    H.fire("UNIT_AURA", "player")
+    assert(not selfBtn.hotIcons[1]:IsShown(), "Fully-secret Paladin Seal cast mid-combat must NOT leak into HoTs")
+    assert(not selfBtn.debuffIcons[1]:IsShown(), "Non-Priest must NOT show Weakened Soul in dispellable debuff mode")
+
+    H.setCombat(false)
+    assert(#H.errors == 0)
+end
+
+-- === 17. Forever 16001 over-broad BIG_DEFENSIVE/EXTERNAL_DEFENSIVE filters & secret UnitGUID must NOT hide Druid/Priest HoTs ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 2
+        H.units["player"] = { first = "Malfurion", class = "DRUID", guid = "Player-2-0001", hp = 100, maxHP = 100 }
+        H.units["party1"] = { first = "Thorin", class = "WARRIOR", guid = "Player-2-0002", role = "TANK", hp = 85, maxHP = 100 }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local selfBtn = H.spawnHeaderUnit(F.partyHeader, 1, "player")
+    local tankBtn = H.spawnHeaderUnit(F.partyHeader, 2, "party1")
+    F:ApplyLayout()
+
+    -- 1. OOC: Druid buffs Mark of the Wild and casts pre-combat Rejuvenation on tank.
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 4001, name = "Mark of the Wild", icon = 136078, duration = 1800, expirationTime = H.clock + 1790,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true } },
+        { auraInstanceID = 4002, name = "Rejuvenation", icon = 136081, duration = 12, expirationTime = H.clock + 11,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true } },
+    }
+    F:RefreshAllAuras(false)
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 136081, "OOC Rejuvenation shown")
+    assert(not tankBtn.hotIcons[2]:IsShown(), "OOC Mark of the Wild excluded from HoTs")
+
+    -- 2. Enter combat: Forever 16001 makes UnitGUID + aura name/duration secret AND returns over-broad
+    --    HELPFUL|BIG_DEFENSIVE / HELPFUL|EXTERNAL_DEFENSIVE matches on ALL helpful auras.
+    H.units["party1"].guid = H.secret("Player-2-0002")
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 4001, name = H.secret("Mark of the Wild"), icon = 136078, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1785),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true } },
+        { auraInstanceID = 4002, name = H.secret("Rejuvenation"), icon = 136081, duration = H.secret(12), expirationTime = H.secret(H.clock + 10),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true } },
+    }
+    H.setCombat(true)
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 136081,
+        "Pre-combat Rejuvenation stays visible in combat despite secret UnitGUID and over-broad BIG_DEFENSIVE filter")
+    assert(not tankBtn.hotIcons[2]:IsShown(),
+        "Pre-combat Mark of the Wild stays memoized non-HoT despite secret UnitGUID")
+
+    -- 3. Mid-combat: Druid shifts into Bear Form (self-only non-HoT) and casts Regrowth on tank (secret, matching over-broad BIG_DEFENSIVE).
+    local origGetSpellInfo = _G.GetSpellInfo
+    _G.GetSpellInfo = function(sid)
+        if sid == 5487 then return "Bear Form" end
+        return origGetSpellInfo and origGetSpellInfo(sid)
+    end
+    H.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-bear", 5487)
+    H.unitAuras["player"] = {
+        { auraInstanceID = 4010, name = H.secret("Bear Form"), icon = 132276, duration = H.secret(0), expirationTime = H.secret(0),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true } },
+    }
+    H.fire("UNIT_AURA", "player")
+    assert(not selfBtn.hotIcons[1]:IsShown(), "Self-only Bear Form excluded from player HoTs")
+
+    -- Brand-new secret Regrowth on party1 within 1.5s of self-only Bear Form must NOT be poisoned,
+    -- and over-broad BIG_DEFENSIVE / EXTERNAL_DEFENSIVE filters must NOT hide it!
+    H.unitAuras["party1"][#H.unitAuras["party1"] + 1] = {
+        auraInstanceID = 4003, name = H.secret("Regrowth"), icon = 136085, duration = H.secret(21), expirationTime = H.secret(H.clock + 21),
+        filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true },
+    }
+    H.fire("UNIT_AURA", "party1")
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 136081, "Rejuvenation remains visible")
+    assert(tankBtn.hotIcons[2]:IsShown() and tankBtn.hotIcons[2].icon._texture == 136085,
+        "Mid-combat secret Regrowth stays visible despite over-broad BIG_DEFENSIVE and recent self-only Bear Form")
+    _G.GetSpellInfo = origGetSpellInfo
+
+    -- 4. Priest mid-combat secret Renew with over-broad BIG_DEFENSIVE filter ALSO stays visible.
+    H.units["player"] = { first = "Seraph", class = "PRIEST", guid = "Player-2-0003", hp = 100, maxHP = 100 }
+    ns.VuhDeux.Auras.ResetMemo()
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 4020, name = H.secret("Renew"), icon = 135953, duration = H.secret(15), expirationTime = H.secret(H.clock + 15),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|BIG_DEFENSIVE"] = true, ["HELPFUL|EXTERNAL_DEFENSIVE"] = true } },
+    }
+    H.fire("UNIT_AURA", "party1")
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 135953,
+        "Priest mid-combat secret Renew stays visible despite over-broad BIG_DEFENSIVE filter")
+
+    H.setCombat(false)
+    assert(#H.errors == 0)
+end
+
+-- === 18. Forever 16001 native AuraContainer HoT rendering (immune to combat C_UnitAuras taint) ===
+do
+    local mockContainers = {}
+    local origCreateFrame = nil
+
+    local ns = H.load(nil, function()
+        H.groupSize = 2
+        H.units["player"] = { first = "Malfurion", class = "DRUID", guid = "Player-3-0001", hp = 100, maxHP = 100 }
+        H.units["party1"] = { first = "Thorin", class = "WARRIOR", guid = "Player-3-0002", role = "TANK", hp = 85, maxHP = 100 }
+        origCreateFrame = _G.CreateFrame
+        _G.CreateFrame = function(frameType, name, parent, template)
+            local f = origCreateFrame(frameType, name, parent, template)
+            if frameType == "AuraContainer" and template == "CustomAuraContainerTemplate" then
+                f._groups = {}
+                f._unit = nil
+                f._enabled = false
+                f._updates = 0
+                f.AddAuraGroup = function(self, key, filter, opts)
+                    local b = origCreateFrame("Button", nil, self)
+                    b._icon = nil
+                    b._cd = nil
+                    b._count = nil
+                    b.GetIcon = function(sb) return sb._icon end
+                    b.SetIcon = function(sb, tex) sb._icon = tex end
+                    b.GetDurationCooldown = function(sb) return sb._cd end
+                    b.SetDurationCooldown = function(sb, cd) sb._cd = cd end
+                    b.GetApplicationCount = function(sb) return sb._count end
+                    b.SetApplicationCount = function(sb, fs) sb._count = fs end
+                    b.SetHideTooltipInCombat = function(sb, v) sb._hideTip = v end
+                    self._groups[key] = {
+                        filter = filter,
+                        opts = opts,
+                        frames = { b },
+                        maxCount = opts and opts.maxFrameCount or 10,
+                        enabled = true,
+                    }
+                    if opts and opts.initializeFrame then
+                        opts.initializeFrame(b)
+                    end
+                end
+                f.SetAuraGroupFilterString = function(self, key, filter)
+                    if self._groups[key] then self._groups[key].filter = filter end
+                end
+                f.SetAuraGroupMaxFrameCount = function(self, key, n)
+                    if self._groups[key] then self._groups[key].maxCount = n end
+                end
+                f.SetAuraGroupCandidateFilters = function(self, key, cand)
+                    if self._groups[key] then self._groups[key].cand = cand end
+                end
+                f.SetAuraGroupLayout = function(self, key, layout)
+                    if self._groups[key] then self._groups[key].layout = layout end
+                end
+                f.SetAuraGroupEnabled = function(self, key, en)
+                    if self._groups[key] then self._groups[key].enabled = en == true end
+                end
+                f.GetAuraGroupFrameCount = function(self, key)
+                    return self._groups[key] and #self._groups[key].frames or 0
+                end
+                f.GetAuraGroupFrame = function(self, key, idx)
+                    return self._groups[key] and self._groups[key].frames[idx] or nil
+                end
+                f.SetFlowLayoutAnchorPoint = function(self, pt) self._flowAnchor = pt end
+                f.SetFlowLayoutGrowthDirection = function(self, dx, dy) self._flowDir = { dx, dy } end
+                f.SetFlowLayoutMaximumLineSize = function(self, w) self._flowMaxW = w end
+                f.SetUnit = function(self, u) self._unit = u end
+                f.SetEnabled = function(self, en) self._enabled = en == true end
+                f.UpdateAllAuras = function(self) self._updates = self._updates + 1 end
+                mockContainers[#mockContainers + 1] = f
+            end
+            return f
+        end
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local selfBtn = H.spawnHeaderUnit(F.partyHeader, 1, "player")
+    local tankBtn = H.spawnHeaderUnit(F.partyHeader, 2, "party1")
+    F:ApplyLayout()
+
+    assert(selfBtn._hotContainer ~= nil and tankBtn._hotContainer ~= nil, "Live buttons create native AuraContainer")
+    local ac = tankBtn._hotContainer
+    assert(ac._groups.hots ~= nil, "HoTs aura group registered")
+    eq(ac._groups.hots.filter, "HELPFUL|PLAYER")
+    eq(ac._groups.hots.maxCount, 4)
+    assert(ac._groups.hots.cand and ac._groups.hots.cand.includeSpellIDs[774], "Includes Druid Rejuvenation spell ID")
+    assert(ac._groups.hots.cand.includeSpellIDs[8936], "Includes Druid Regrowth spell ID")
+    assert(ac._groups.hots.cand.includeSpellIDs[139], "Includes Priest Renew spell ID")
+    assert(ac._groups.hots.cand.includeSpellIDs[17], "Includes Priest PW:S by default")
+    assert(not ac._groups.hots.cand.includeSpellIDs[1126], "Excludes Mark of the Wild")
+    eq(ac._flowAnchor, "BOTTOMRIGHT")
+    eq(ac._unit, "party1")
+    assert(ac._enabled and ac:IsShown())
+
+    -- Button inside AuraContainer is click-through with icon, cooldown & count bound
+    local ab = ac._groups.hots.frames[1]
+    assert(ab._vdIcon ~= nil and ab._vdCooldown ~= nil and ab._vdCount ~= nil)
+    assert(ab._mouseClick == false and ab._mouseMotion == false, "AuraContainer button is click-through")
+
+    -- Even when C_UnitAuras throws Forever 16001 combat secret taint errors, AuraContainer stays active & shown!
+    local origGUA = _G.C_UnitAuras.GetUnitAuras
+    local origGIdx = _G.C_UnitAuras.GetAuraDataByIndex
+    _G.C_UnitAuras.GetUnitAuras = function() error("Auras cannot be accessed when secret while tainted by 'MansaberTools_VuhDeux'") end
+    _G.C_UnitAuras.GetAuraDataByIndex = function() error("Auras cannot be accessed when secret while tainted by 'MansaberTools_VuhDeux'") end
+    H.setCombat(true)
+    H.fire("UNIT_AURA", "party1")
+    assert(ac:IsShown() and ac._unit == "party1" and ac._updates >= 1, "AuraContainer stays bound and visible in combat despite C_UnitAuras taint")
+    assert(not tankBtn.hotIcons[1]:IsShown(), "Manual fallback hotIcons stay hidden when AuraContainer is active")
+
+    H.setCombat(false)
+    _G.C_UnitAuras.GetUnitAuras = origGUA
+    _G.C_UnitAuras.GetAuraDataByIndex = origGIdx
+
+    -- Enabling PW:S in Optional Buffs removes PW:S spell IDs from HoT container candidateFilters
+    ns.db.vuhdeux.buffFlags.pws = true
+    ns.VuhDeux.Auras.ConfigureHoTContainer(tankBtn, ns.db.vuhdeux)
+    assert(not ac._groups.hots.cand.includeSpellIDs[17], "PW:S excluded from HoT AuraContainer when watched in Buffs")
+
+    -- Disabling showHoTs hides and disables the AuraContainer cleanly
+    ns.db.vuhdeux.showHoTs = false
+    ns.VuhDeux.Auras.ConfigureHoTContainer(tankBtn, ns.db.vuhdeux)
+    assert(not ac:IsShown() and not ac._enabled)
     assert(#H.errors == 0)
 end
 

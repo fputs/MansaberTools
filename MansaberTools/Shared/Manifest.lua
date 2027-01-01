@@ -63,6 +63,14 @@ local MODULES = {
         keywords = "castbar cast bar latency lag quartz safezone crafting profession queue timer countdown edit mode pushback spark",
     },
     {
+        key = "swingtimer",
+        name = "Swing Timer",
+        addonName = "MansaberTools_SwingTimer",
+        order = 75,
+        blurb = "Optional MH/OH/Ranged swing timer with queued hits, clip zone and parry-haste.",
+        keywords = "swing timer melee mainhand offhand ranged hunter autoshot wand shoot clip zone heroic strike cleave maul raptor parry haste range",
+    },
+    {
         key = "vuhdeux",
         name = "VuhDeux",
         addonName = "MansaberTools_VuhDeux",

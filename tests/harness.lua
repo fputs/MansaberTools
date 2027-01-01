@@ -686,6 +686,16 @@ local function installGlobals()
             end
             return ""
         end,
+        IsAuraFilteredOutByInstanceID = function(unit, auraInstanceID, filter)
+            local list = H.unitAuras and H.unitAuras[unit]
+            if not list then return true end
+            for _, a in ipairs(list) do
+                if a.auraInstanceID == auraInstanceID then
+                    return not (a.filters and a.filters[filter] == true)
+                end
+            end
+            return true
+        end,
     }
     for _, bfName in ipairs({ "CompactPartyFrame", "CompactRaidFrameManager", "CompactRaidFrameContainer", "PartyFrame" }) do
         local bf = _G.CreateFrame("Frame", bfName, _G.UIParent)
@@ -784,9 +794,32 @@ local function installGlobals()
             local name = H.spells[id]
             if name then return { name = name, spellID = id } end
         end,
+        IsCurrentSpell = function(idOrName)
+            if H.currentSpells == nil then return false end
+            return H.currentSpells[idOrName] == true
+        end,
     }
     _G.GetSpellInfo = function(id)
         return H.spells[id]
+    end
+    _G.IsCurrentSpell = function(idOrName)
+        if H.currentSpells == nil then return false end
+        return H.currentSpells[idOrName] == true
+    end
+    _G.UnitAttackSpeed = function(unit)
+        if unit == "player" then
+            return H.attackSpeedMH, H.attackSpeedOH
+        end
+    end
+    _G.UnitRangedDamage = function(unit)
+        if unit == "player" then
+            return H.rangedSpeed
+        end
+    end
+    _G.UnitAffectingCombat = function(unit)
+        if unit == "player" then return H.combat == true end
+        local d = H.units[unit]
+        return d ~= nil and d.inCombat == true
     end
     _G.SetRaidTarget = function()
         H.blocked = H.blocked + 1
@@ -847,7 +880,8 @@ local function installGlobals()
         PowerType = { Mana = 0, Rage = 1, Focus = 2, Energy = 3 },
         BagIndex = { ReagentBag = 5, Keyring = -1 },
         ItemClass = { Weapon = 2 },
-        ItemWeaponSubclass = { Fishingpole = 20 },
+        ItemWeaponSubclass = { Wand = 19, Fishingpole = 20 },
+        PlayerSwingType = { MainHand = 0, OffHand = 1, Ranged = 2 },
         AuctionHouseSortOrder = { Price = 0, Name = 1, Level = 2, Bid = 3, Buyout = 4, TimeRemaining = 5 },
         AuctionHouseTimeLeftBand = { Short = 0, Medium = 1, Long = 2, VeryLong = 3 },
         SpellBookSpellBank = { Player = 0, Pet = 1 },
@@ -1469,6 +1503,8 @@ function H.reset()
     H.remainingRecasts, H.classicRepeatCount = nil, nil
     H.lastCraftModern, H.lastCraftClassic, H.stoppedCraft = nil, nil, 0
     H.spells = { [7620] = "Fishing", [7731] = "Fishing", [8690] = "Hearthstone" }
+    H.currentSpells = {}
+    H.attackSpeedMH, H.attackSpeedOH, H.rangedSpeed = 2.6, nil, nil
     H.spellBookTabs, H.legacySpellBookTabs = {}, {}
     H.realm, H.shiftDown, H.ctrlDown, H.altDown = "Forever", false, false, false
     H.inbox = {}
@@ -1490,6 +1526,7 @@ function H.reset()
         "MansaberTools_Bags",
         "MansaberTools_Fishing",
         "MansaberTools_CastBar",
+        "MansaberTools_SwingTimer",
         "MansaberTools_VuhDeux",
     }
 end
@@ -1501,6 +1538,7 @@ H.COMPONENTS = {
     "MansaberTools_Bags",
     "MansaberTools_Fishing",
     "MansaberTools_CastBar",
+    "MansaberTools_SwingTimer",
     "MansaberTools_VuhDeux",
 }
 

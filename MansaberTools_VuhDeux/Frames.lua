@@ -1117,6 +1117,8 @@ function Frames:RunAPIProbe()
         tostring(_G.CreateUnitHealPredictionCalculator ~= nil and _G.UnitGetDetailedHealPrediction ~= nil),
         tostring(ns.IsSecret(rawMyHeal))))
     local hotList = Auras.Fetch(sampleUnit, "HELPFUL|PLAYER|RAID_IN_COMBAT", 4)
+    local playerHelpList = Auras.Fetch(sampleUnit, "HELPFUL|PLAYER", 16)
+    local playerHarmList = Auras.Fetch(sampleUnit, "HARMFUL|PLAYER", 4)
     local defList = Auras.Fetch(sampleUnit, "HELPFUL|BIG_DEFENSIVE", 4)
     local extList = Auras.Fetch(sampleUnit, "HELPFUL|EXTERNAL_DEFENSIVE", 4)
     local dispList = Auras.Fetch(sampleUnit, "HARMFUL|RAID_PLAYER_DISPELLABLE", 4)
@@ -1128,6 +1130,10 @@ function Frames:RunAPIProbe()
         firstHotSecret = string.format("name=%s dur=%s",
             tostring(ns.IsSecret(hotList[1].name)),
             tostring(ns.IsSecret(hotList[1].duration)))
+    elseif playerHelpList[1] then
+        firstHotSecret = string.format("pName=%s pDur=%s",
+            tostring(ns.IsSecret(playerHelpList[1].name)),
+            tostring(ns.IsSecret(playerHelpList[1].duration)))
     end
     local firstDebSecret = "n/a"
     if allDebList[1] then
@@ -1136,8 +1142,8 @@ function Frames:RunAPIProbe()
             tostring(ns.IsSecret(allDebList[1].dispelName)))
     end
 
-    add(string.format("  Unit=%s UnitHealthSecret=%s | HoTs=%d (%s) BigDef=%d ExtDef=%d Dispel=%d RaidDeb=%d AllDeb=%d (%s)",
-        sampleUnit, tostring(ns.IsSecret(hp)), #hotList, firstHotSecret, #defList, #extList, #dispList, #raidDebList, #allDebList, firstDebSecret))
+    add(string.format("  Unit=%s UnitHealthSecret=%s | HoTs=%d PlayerBuffs=%d PlayerDebuffs=%d (%s) BigDef=%d ExtDef=%d Dispel=%d RaidDeb=%d AllDeb=%d (%s)",
+        sampleUnit, tostring(ns.IsSecret(hp)), #hotList, #playerHelpList, #playerHarmList, firstHotSecret, #defList, #extList, #dispList, #raidDebList, #allDebList, firstDebSecret))
 
     local c = cfg() or {}
     local pHdr = self.partyHeader
@@ -1208,8 +1214,15 @@ local function dispatchUnitEvent(event, unit)
     end
 end
 
-local function onEvent(_, event, arg1, _, arg3)
+local function onEvent(_, event, arg1, _, arg3, arg4)
     if ns.conflict then return end
+
+    if event == "UNIT_SPELLCAST_SENT" then
+        if ns.SafeString(arg1) == "player" and ns.ready and ns.Enabled("vuhdeux") then
+            Auras.RecordPlayerSpellCast(arg4, cfg())
+        end
+        return
+    end
 
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         local u = ns.SafeString(arg1)
@@ -1222,6 +1235,7 @@ local function onEvent(_, event, arg1, _, arg3)
                 spellID = sec and "<secret>" or tostring(arg3),
             }
         elseif u == "player" and ns.ready and ns.Enabled("vuhdeux") then
+            Auras.RecordPlayerSpellCast(arg3, cfg())
             Frames:RefreshAllHealth()
         end
         return
@@ -1279,6 +1293,12 @@ local function onEvent(_, event, arg1, _, arg3)
         return
     elseif event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
         Spells.InvalidateDispelCache()
+        local c = cfg()
+        if Auras and Auras.ConfigureHoTContainer then
+            for i = 1, #Frames.liveButtons do
+                Auras.ConfigureHoTContainer(Frames.liveButtons[i], c)
+            end
+        end
         Frames:RefreshAllAuras(inCombatNow())
         ns:Emit("SETTINGS_CHANGED")
         return
@@ -1325,6 +1345,7 @@ local EVENTS = {
     "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED",
     "UNIT_CONNECTION", "UNIT_NAME_UPDATE", "UNIT_FLAGS",
     "UNIT_THREAT_SITUATION_UPDATE",
+    "UNIT_SPELLCAST_SENT",
     "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED",
     "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",

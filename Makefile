@@ -1,6 +1,6 @@
 LUA ?= luajit
 PYTHON ?= python3
-ADDONS := MansaberTools MansaberTools_Ignore MansaberTools_LFG MansaberTools_Marks MansaberTools_Bags MansaberTools_Fishing MansaberTools_CastBar MansaberTools_VuhDeux
+ADDONS := MansaberTools MansaberTools_Ignore MansaberTools_LFG MansaberTools_Marks MansaberTools_Bags MansaberTools_Fishing MansaberTools_CastBar MansaberTools_SwingTimer MansaberTools_VuhDeux
 SOURCES := $(shell find $(ADDONS) tests -name '*.lua' -type f | sort)
 SUITES := $(filter-out tests/harness.lua,$(filter tests/%,$(SOURCES)))
 

@@ -525,6 +525,39 @@ local function vuhdeuxCmd(_, _, option, arg)
     elseif option == "probe" or option == "api" then
         Frames:RunAPIProbe()
         return
+    elseif option == "acprobe" or option == "ac" then
+        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
+        if Auras and Auras.DumpAuraContainerProbe then
+            Auras.DumpAuraContainerProbe()
+        end
+        return
+    elseif option == "hotdebug" or option == "hots" or option == "hotlog" then
+        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
+        if Auras and Auras.DumpHoTDebug then
+            Auras.DumpHoTDebug(arg ~= "" and arg or nil)
+        end
+        return
+    elseif option:match("^hotdebug%s+on$") or option:match("^hots%s+on$") then
+        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
+        if Auras then
+            Auras.hotDebugLive = true
+            ns.Print("VuhDeux live HoT debug: ON (printing every combat/count change). Use /mansaber vd hotdebug to dump history.")
+        end
+        return
+    elseif option:match("^hotdebug%s+off$") or option:match("^hots%s+off$") then
+        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
+        if Auras then
+            Auras.hotDebugLive = false
+            ns.Print("VuhDeux live HoT debug: OFF.")
+        end
+        return
+    elseif option:match("^hotdebug%s+%S+$") then
+        local unitArg = option:match("^hotdebug%s+(%S+)$")
+        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
+        if Auras and Auras.DumpHoTDebug then
+            Auras.DumpHoTDebug(unitArg)
+        end
+        return
     elseif option == "reset" then
         if InCombatLockdown and InCombatLockdown() then
             ns.Print("Cannot reset Mansaber VuhDeux position during combat.")

@@ -191,7 +191,7 @@ function ns.Import(saved, ignore, screener)
         and version >= 1 and version <= SUITE_VERSION))
 
     ApplyDefaults(db, {
-        modules = { ignore = true, lfg = true, marks = true, bags = true, fishing = true, castbar = true, vuhdeux = true },
+        modules = { ignore = true, lfg = true, marks = true, bags = true, fishing = true, castbar = true, swingtimer = false, vuhdeux = true },
         imports = {},
         conflicts = {},
         ui = {

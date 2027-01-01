@@ -108,6 +108,16 @@ With **MansaberTools_Fishing** enabled, bind **Fishing button** under **Key Bind
 - **X (`PAD3`):** Reset the castbar back to following Blizzard's **Edit Mode** position and scale (`208×22`).
 - **B (`PAD2`):** Lock and close the preview cleanly. Entering combat also exits preview automatically.
 
+## Swing Timer unlock & positioning
+
+**MansaberTools_SwingTimer** starts paused by default (enable it in **Suite & Addons** or `/mansaber swing on`). It is click-through during combat and defaults to the **center of the screen** so it is immediately visible to place where you want (with optional **Below Cast Bar** / **Above Cast Bar** anchor modes in Settings). When you want to preview or move it with a controller, run `/mansaber swing unlock` or click **Toggle Preview** under **Settings → Swing Timer**:
+
+- **D-Pad (`PADDUP` / `PADDDOWN` / `PADDLEFT` / `PADDRIGHT`):** Nudge the swing bar position (automatically switching to Custom position mode).
+- **LB / RB (`PADLSHOULDER` / `PADRSHOULDER`):** Toggle between fine (`1px`) and coarse (`10px`) nudge steps.
+- **A (`PAD1`):** Cycle the live preview sample between **2H + Heroic Strike**, **Dual Wield (MH + OH)**, **Hunter Auto Shot (Clip Zone)**, and **Melee Out of Range**.
+- **X (`PAD3`):** Reset the swing timer back to the center of the screen (`208×14`).
+- **B (`PAD2`):** Lock and close the preview cleanly. Entering combat also exits preview automatically.
+
 ## Forever verification
 
 Use the [M1 verification and test plan](verification/M1.md) for a controller-only pull, two simulated applicants, live Who and group permissions. Record results there.

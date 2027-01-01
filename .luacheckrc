@@ -30,6 +30,7 @@ read_globals = {
     "GetBindingAction", "GetCurrentKeyBoardFocus", "SecureHandlerWrapScript", "UnitIsGroupLeader", "UnitIsGroupAssistant",
     "ClearOverrideBindings", "SetOverrideBinding", "SetOverrideBindingClick",
     "GetInventoryItemID", "UnitChannelInfo", "UnitCastingInfo", "UnitIsDeadOrGhost",
+    "UnitAttackSpeed", "UnitRangedDamage", "UnitAffectingCombat", "IsCurrentSpell", "C_SwingTimer",
     "GetNetStats", "PlayerCastingBarFrame", "CastingBarFrame", "EditModeManagerFrame", "EventRegistry",
     "C_TradeSkillUI", "DoTradeSkill", "GetTradeSkillInfo", "GetTradeskillRepeatCount", "StopTradeSkillRepeat",
     "IsModifierKeyDown", "GetCurrentBindingSet", "SetBinding", "SaveBindings", "C_CVar", "GetCVar",

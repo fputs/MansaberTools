@@ -262,8 +262,8 @@ function Spells.IsKnownRaidBuffName(name)
     return Spells.MatchRaidBuffName(name) ~= nil
 end
 
--- Known short-duration healer HoTs & shields for combat fallback when C-side
--- HELPFUL|PLAYER|RAID_IN_COMBAT misses Classic/Forever spell flags or hides duration.
+-- Known short-duration healer HoTs & shields for combat fallback and native AuraContainer
+-- includeSpellIDs filtering (Classic / TBC / Forever 16001 ranks).
 Spells.COMBAT_HOT_SPELLS = {
     ["renew"] = true,
     ["rejuvenation"] = true,
@@ -282,6 +282,53 @@ Spells.COMBAT_HOT_SPELLS = {
     ["ancestral fortitude"] = true,
     ["healing way"] = true,
 }
+
+Spells.COMBAT_HOT_SPELL_IDS = {
+    rejuvenation = { 774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299, 26981, 26982 },
+    regrowth = { 8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858, 26980 },
+    lifebloom = { 33763 },
+    wild_growth = { 48438, 53248, 53249, 53251 },
+    abolish_poison = { 2893 },
+    renew = { 139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315, 25221, 25222 },
+    pws = { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901, 25217, 25218 },
+    abolish_disease = { 552 },
+    prayer_of_mending = { 33076, 41635 },
+    inspiration = { 14893, 15357, 15359, 15362, 15363 },
+    earth_shield = { 974, 32593, 32594 },
+    riptide = { 61295 },
+    ancestral_fortitude = { 16236, 16237, 16240 },
+    healing_way = { 29203 },
+    sacred_shield = { 53601, 58597 },
+    beacon_of_light = { 53563 },
+}
+
+-- Builds a { [spellID] = true } lookup combining all known Classic/Forever HoT spell IDs
+-- plus any learned HoT ranks from the player's live spellbook (respecting buffFlags.pws).
+function Spells.BuildHoTSpellIDSet(cfg)
+    local out = {}
+    local pwsInBuffs = cfg and cfg.buffFlags and cfg.buffFlags.pws == true or false
+    for key, ids in pairs(Spells.COMBAT_HOT_SPELL_IDS) do
+        if not (key == "pws" and pwsInBuffs) then
+            for i = 1, #ids do
+                out[ids[i]] = true
+            end
+        end
+    end
+    if Spells.GetPlayerSpells then
+        local allSpells = Spells.GetPlayerSpells(true)
+        for i = 1, #allSpells do
+            local entry = allSpells[i]
+            local id = entry and entry.spellID
+            local name = entry and entry.name
+            if type(id) == "number" and id > 0 and Spells.IsKnownHoTName(name) then
+                if not (pwsInBuffs and string.lower(name) == "power word: shield") then
+                    out[id] = true
+                end
+            end
+        end
+    end
+    return out
+end
 
 function Spells.IsKnownHoTName(name)
     local safe = ns.SafeString(name)
@@ -303,6 +350,46 @@ Spells.EXCLUDED_HOT_SPELLS = {
     ["seal of corruption"] = true,
 }
 
+-- Long/permanent self-buffs and forms that should never leak into the combat HoTs row
+-- if recast mid-combat when aura fields are secret.
+Spells.NON_HOT_PLAYER_BUFFS = {
+    ["inner fire"] = true,
+    ["shadowform"] = true,
+    ["touch of weakness"] = true,
+    ["feedback"] = true,
+    ["elune's grace"] = true,
+    ["omen of clarity"] = true,
+    ["clearcasting"] = true,
+    ["nature's grasp"] = true,
+    ["bear form"] = true,
+    ["dire bear form"] = true,
+    ["cat form"] = true,
+    ["travel form"] = true,
+    ["aquatic form"] = true,
+    ["moonkin form"] = true,
+    ["tree of life"] = true,
+    ["lightning shield"] = true,
+    ["water shield"] = true,
+    ["find herbs"] = true,
+    ["find minerals"] = true,
+    ["find treasure"] = true,
+    ["track humanoids"] = true,
+    ["devotion aura"] = true,
+    ["retribution aura"] = true,
+    ["concentration aura"] = true,
+    ["shadow resistance aura"] = true,
+    ["frost resistance aura"] = true,
+    ["fire resistance aura"] = true,
+    ["sanctity aura"] = true,
+    ["righteous fury"] = true,
+}
+
+Spells.COMBAT_HOT_CLASSES = {
+    PRIEST = true,
+    DRUID = true,
+    SHAMAN = true,
+}
+
 function Spells.IsExcludedHoTName(name)
     local safe = ns.SafeString(name)
     if not safe or safe == "" then return false end
@@ -311,6 +398,76 @@ function Spells.IsExcludedHoTName(name)
         return true
     end
     return low:match("^seal of ") ~= nil
+end
+
+function Spells.IsKnownNonHoTBuffName(name)
+    local safe = ns.SafeString(name)
+    if not safe or safe == "" then return false end
+    if Spells.IsExcludedHoTName(safe) then
+        return true
+    end
+    return Spells.NON_HOT_PLAYER_BUFFS[string.lower(safe)] == true
+end
+
+function Spells.IsWeakenedSoulName(name)
+    local safe = ns.SafeString(name)
+    if not safe or safe == "" then return false end
+    return string.lower(safe) == "weakened soul"
+end
+
+function Spells.PlayerHasCombatHoTs()
+    if UnitClass then
+        local _, cls = UnitClass("player")
+        local safeCls = ns.SafeString(cls)
+        if safeCls and Spells.COMBAT_HOT_CLASSES[safeCls] then
+            return true
+        end
+    end
+    local spellSet, spellCount = Spells.GetPlayerSpellNameSet()
+    if spellCount and spellCount > 0 then
+        for spellLower in pairs(Spells.COMBAT_HOT_SPELLS) do
+            if spellSet[spellLower] then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function Spells.PlayerCanTrackWeakenedSoul()
+    if UnitClass then
+        local _, cls = UnitClass("player")
+        local safeCls = ns.SafeString(cls)
+        if safeCls == "PRIEST" then
+            return true
+        end
+    end
+    local spellSet, spellCount = Spells.GetPlayerSpellNameSet()
+    if spellCount and spellCount > 0 and spellSet["power word: shield"] then
+        return true
+    end
+    return false
+end
+
+function Spells.ResolveSpellName(spellID)
+    if spellID == nil or ns.IsSecret(spellID) or type(spellID) ~= "number" then
+        return nil
+    end
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, spellID)
+        if ok then
+            local safe = ns.SafeString(name)
+            if safe and safe ~= "" then return safe end
+        end
+    end
+    if GetSpellInfo then
+        local ok, name = pcall(GetSpellInfo, spellID)
+        if ok then
+            local safe = ns.SafeString(name)
+            if safe and safe ~= "" then return safe end
+        end
+    end
+    return nil
 end
 
 function Spells.ParseCustomBuffs(raw)

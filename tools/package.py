@@ -4,7 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-VERSION = '1.9.2'
+VERSION = '1.10.0'
 CORE = 'MansaberTools'
 ARCHIVE_SUFFIX = '-forever'
 ADDONS = [
@@ -57,6 +57,11 @@ ADDONS = [
         'MansaberTools_CastBar',
         False,
         ['Latency', 'Crafting', 'CastBar', 'Init'],
+    ),
+    (
+        'MansaberTools_SwingTimer',
+        False,
+        ['Tracker', 'SwingTimer', 'Init'],
     ),
     (
         'MansaberTools_VuhDeux',

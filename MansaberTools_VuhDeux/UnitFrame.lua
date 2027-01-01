@@ -399,11 +399,15 @@ function UnitFrame:InitButton(btn, isPreview)
     raidMark:Hide()
     btn.raidMark = raidMark
 
+    btn._isPreview = isPreview == true
     -- Pooled aura icon arrays:
-    -- 1. Your HoTs (bottom-right, growing left)
+    -- 1. Your HoTs (bottom-right, growing left; backed by native AuraContainer on Forever 16001)
     btn.hotIcons = {}
     for i = 1, 4 do
         btn.hotIcons[i] = createAuraSlot(overlay, 16)
+    end
+    if not isPreview then
+        Auras.EnsureHoTContainer(btn, cfg())
     end
     -- 2. Optional Buffs (top-left, growing right; hides in combat when enabled)
     btn.buffIcons = {}
@@ -457,6 +461,9 @@ function UnitFrame:LayoutAuraSlots(btn, c, showPower)
         Auras.StyleCooldownFont(slot)
         slot:ClearAllPoints()
         slot:SetPoint("BOTTOMRIGHT", btn.overlay, "BOTTOMRIGHT", -2 - (i - 1) * (hotSize + 2), bottomOffset)
+    end
+    if not btn._isPreview then
+        Auras.LayoutHoTContainer(btn, c, showPower)
     end
 
     -- Optional Buffs: top-left, growing right (shifted right dynamically if defIcons are active)
