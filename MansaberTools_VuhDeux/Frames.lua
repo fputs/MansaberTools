@@ -339,7 +339,11 @@ local function configureHeaderAttributes(header, opts)
         self:SetHeight(%d)
     ]], opts.width, opts.height)
 
-    header:SetAttribute("template", "SecureUnitButtonTemplate")
+    -- Use SecureActionButtonTemplate (not SecureUnitButtonTemplate) so clicks go
+    -- directly to SecureActionButton_OnClick(self, button, down) instead of
+    -- SecureUnitButton_OnClick, which intercepts clicks via Blizzard's
+    -- C_ClickBindings and can drop the `down` flag on modern clients.
+    header:SetAttribute("template", "SecureActionButtonTemplate")
     header:SetAttribute("templateType", "Button")
     header:SetAttribute("initialConfigFunction", initSnippet)
     header:SetAttribute("showParty", opts.showParty == true)
@@ -1354,5 +1358,6 @@ function Frames:Describe()
 end
 
 ns:On("VUHDEUX_BINDINGS_CHANGED", function()
+    Frames:DiscoverHeaderChildren()
     ClickCast:ApplyAll(Frames.liveButtons)
 end)

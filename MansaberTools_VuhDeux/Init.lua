@@ -558,10 +558,25 @@ ns:RegisterCommand("frames", vuhdeuxCmd)
 ns:RegisterHelpLine("vuhdeux", 80, "VuhDeux: vuhdeux [on/off, unlock [5|10|20|40], lock, solo [on/off], probe, reset, settings]")
 
 ns:RegisterDiagProvider("vuhdeux", 50, function()
-    ns.Print(string.format("VuhDeux: %s | Profile=%s | LiveButtons=%d | Preview=%s (%d) | PendingLayout=%s PendingBinds=%s",
+    local binds = ClickCast:GetSortedCustomBindings()
+    local bindParts = {}
+    for i = 1, #binds do
+        local b = binds[i]
+        local tgt = b.action == "spell" and b.value or b.action
+        bindParts[#bindParts + 1] = b.comboLabel .. "=" .. tostring(tgt)
+    end
+    local firstBtn = Frames.liveButtons[1]
+    local firstInfo = firstBtn and string.format("unit=%s useOnKeyDown=%s alt1=%s alt2=%s",
+        tostring(firstBtn:GetAttribute("unit")),
+        tostring(firstBtn:GetAttribute("useOnKeyDown")),
+        tostring(firstBtn:GetAttribute("alt-type1")),
+        tostring(firstBtn:GetAttribute("alt-type2"))) or "none"
+    ns.Print(string.format("VuhDeux: %s | Profile=%s | LiveButtons=%d (%s) | Binds=[%s] | Preview=%s (%d) | PendingLayout=%s PendingBinds=%s",
         Frames:Describe(),
         ClickCast:GetProfileLabel(),
         #Frames.liveButtons,
+        firstInfo,
+        table.concat(bindParts, ", "),
         tostring(Frames.preview.active),
         Frames.preview.count,
         tostring(Frames.pendingLayout),

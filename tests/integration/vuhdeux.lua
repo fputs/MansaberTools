@@ -476,7 +476,7 @@ do
     local snippet = F.partyHeader:GetAttribute("initialConfigFunction") or ""
     assert(snippet:find("SetWidth", 1, true) and snippet:find("SetHeight", 1, true), "sets width/height")
     assert(not snippet:find("RegisterForClicks", 1, true), "must NOT call RegisterForClicks in restricted snippet")
-    eq(F.partyHeader:GetAttribute("template"), "SecureUnitButtonTemplate")
+    eq(F.partyHeader:GetAttribute("template"), "SecureActionButtonTemplate")
     eq(F.partyHeader:GetAttribute("templateType"), "Button")
 
     -- Enable showSolo: partyHeader shows immediately and dynamically created child auto-registers!
@@ -489,7 +489,24 @@ do
     local soloBtn = H.spawnHeaderUnit(F.partyHeader, 1, "player")
     eq(#F.liveButtons, 1, "child auto-registered via header OnAttributeChanged")
     assert(soloBtn._hfInitialized, "solo button initialized automatically")
+    eq(soloBtn._template, "SecureActionButtonTemplate", "live buttons use SecureActionButtonTemplate to avoid C_ClickBindings interference")
+    eq(#(soloBtn._clicks or {}), 2, "live buttons register both AnyUp and AnyDown")
+    eq(soloBtn._clicks[1], "AnyUp")
+    eq(soloBtn._clicks[2], "AnyDown")
+    eq(soloBtn:GetAttribute("useOnKeyDown"), true, "useOnKeyDown tracks ActionButtonUseKeyDown (H.keyDown=true)")
     eq(soloBtn:GetAttribute("type1"), "target", "click-cast defaults applied automatically")
+
+    -- Switching clickOn to "up" / "down" toggles useOnKeyDown while keeping both AnyUp and AnyDown registered
+    ns.db.vuhdeux.clickOn = "up"
+    F:ApplyLayout()
+    eq(soloBtn:GetAttribute("useOnKeyDown"), false, "clickOn=up sets useOnKeyDown=false")
+    eq(#(soloBtn._clicks or {}), 2)
+    ns.db.vuhdeux.clickOn = "down"
+    F:ApplyLayout()
+    eq(soloBtn:GetAttribute("useOnKeyDown"), true, "clickOn=down sets useOnKeyDown=true")
+    eq(#(soloBtn._clicks or {}), 2)
+    ns.db.vuhdeux.clickOn = "auto"
+    F:ApplyLayout()
     assert(soloBtn.healthBar:GetFrameLevel() > soloBtn.bg:GetFrameLevel(), "healthBar must render above bg")
     assert(soloBtn.textOverlay:GetFrameLevel() > soloBtn.overlay:GetFrameLevel(), "name layer must render above aura icons")
     eq(soloBtn.nameText._points[1].point, "LEFT", "name centered vertically on healthBar")
@@ -635,28 +652,34 @@ do
         end
     end
 
-    -- Clicking spell icon while Quickbind Mode is OFF does NOT create a binding
+    -- Whole spell card is a clickable Button (icon frame does not swallow clicks)
     local htCard = assert(findCardByTitlePrefix("Healing Touch"))
-    eq(SUI.quickbindMode, false)
-    htCard.iconBtn:GetScript("OnClick")(htCard.iconBtn, "LeftButton")
-    eq(CC:CountCustomBindings(), 0, "clicking icon with Quickbind OFF must not bind")
+    eq(htCard._frameType, "Button", "entire spell card must be a clickable Button")
+    eq(#(htCard._clicks or {}), 5, "spell card must register all 5 mouse buttons")
+    eq(htCard.iconFrame._frameType, "Frame", "icon frame must not be a separate mouse-stealing Button")
+    assert(not htCard.iconFrame:GetScript("OnClick"), "icon frame must not intercept clicks from spell card")
 
-    -- Toggle Quickbind Mode ON and click Healing Touch picture with Shift + Left
+    -- Clicking spell card while Quickbind Mode is OFF does NOT create a binding
+    eq(SUI.quickbindMode, false)
+    htCard:GetScript("OnClick")(htCard, "LeftButton")
+    eq(CC:CountCustomBindings(), 0, "clicking spell card with Quickbind OFF must not bind")
+
+    -- Toggle Quickbind Mode ON and click Healing Touch card with Shift + Left
     panel.quickbindBtn:GetScript("OnClick")(panel.quickbindBtn)
     eq(SUI.quickbindMode, true)
     H.shiftDown = true
     htCard = assert(findCardByTitlePrefix("Healing Touch"))
-    htCard.iconBtn:GetScript("OnClick")(htCard.iconBtn, "LeftButton")
+    htCard:GetScript("OnClick")(htCard, "LeftButton")
     H.shiftDown = false
 
     eq(child:GetAttribute("shift-type1"), "spell")
     eq(child:GetAttribute("shift-spell1"), "Healing Touch", "highest-rank mode binds bare Healing Touch")
 
-    -- Multi-modifier quickbind: Ctrl+Shift+Right on Rejuvenation
+    -- Multi-modifier quickbind: Ctrl+Shift+Right on Rejuvenation card
     H.ctrlDown = true
     H.shiftDown = true
     local rejuvCard = assert(findCardByTitlePrefix("Rejuvenation"))
-    rejuvCard.iconBtn:GetScript("OnClick")(rejuvCard.iconBtn, "RightButton")
+    rejuvCard:GetScript("OnClick")(rejuvCard, "RightButton")
     H.ctrlDown = false
     H.shiftDown = false
     eq(child:GetAttribute("ctrl-shift-type2"), "spell")
@@ -669,15 +692,73 @@ do
 
     local ht4Card = assert(findCardByTitlePrefix("Healing Touch |cff9aa8b8(Rank 4)"))
     H.altDown = true
-    ht4Card.iconBtn:GetScript("OnClick")(ht4Card.iconBtn, "Button4")
+    ht4Card:GetScript("OnClick")(ht4Card, "Button4")
     H.altDown = false
     eq(child:GetAttribute("alt-type4"), "spell")
     eq(child:GetAttribute("alt-spell4"), "Healing Touch(Rank 4)")
     eq(CC:CountCustomBindings(), 3)
 
+    -- Quickbind built-in Unit Actions: Target Unit, Open Unit Menu, Set Focus
+    local function findActionCard(actionId)
+        for _, card in ipairs(panel.actionCards or {}) do
+            if card:IsShown() and card._unitAction == actionId then
+                return card
+            end
+        end
+    end
+
+    local targetCard = assert(findActionCard("target"), "Target Unit quickbind card present")
+    local menuCard = assert(findActionCard("menu"), "Open Unit Menu quickbind card present")
+    local focusCard = assert(findActionCard("focus"), "Set Focus quickbind card present")
+    eq(targetCard._frameType, "Button", "Target Unit card must be a full clickable Button")
+    eq(menuCard._frameType, "Button", "Open Unit Menu card must be a full clickable Button")
+    eq(focusCard._frameType, "Button", "Set Focus card must be a full clickable Button")
+    eq(#(targetCard._clicks or {}), 5)
+    assert(targetCard.subText:GetText():find("Default: Left", 1, true), "Target Unit shows default Left before override")
+    assert(menuCard.subText:GetText():find("Default: Alt+Right", 1, true), "Open Unit Menu shows default Alt+Right before override")
+
+    -- Bind bare Left to Healing Touch -> Target Unit default is overwritten and shows Not bound
+    htCard = assert(findCardByTitlePrefix("Healing Touch"))
+    htCard:GetScript("OnClick")(htCard, "LeftButton")
+    eq(child:GetAttribute("type1"), "spell")
+    targetCard = assert(findActionCard("target"))
+    eq(targetCard.subText:GetText(), "Not bound", "Target Unit shows Not bound when default Left is overridden")
+
+    -- Quickbind Target Unit to Alt+Left, Open Unit Menu to Alt+Right, and Set Focus to Ctrl+Middle
+    H.altDown = true
+    targetCard:GetScript("OnClick")(targetCard, "LeftButton")
+    eq(child:GetAttribute("alt-type1"), "target", "Quickbinding Target Unit to Alt+Left sets secure alt-type1=target")
+    eq(child:GetAttribute("alt-spell1"), nil, "Alt+Left target clears alt-spell1")
+
+    menuCard = assert(findActionCard("menu"))
+    menuCard:GetScript("OnClick")(menuCard, "RightButton")
+    eq(child:GetAttribute("alt-type2"), "togglemenu", "Quickbinding Open Unit Menu to Alt+Right sets secure alt-type2=togglemenu")
+    eq(child:GetAttribute("alt-spell2"), nil, "Alt+Right menu clears alt-spell2")
+    H.altDown = false
+
+    H.ctrlDown = true
+    focusCard = assert(findActionCard("focus"))
+    focusCard:GetScript("OnClick")(focusCard, "MiddleButton")
+    H.ctrlDown = false
+    eq(child:GetAttribute("ctrl-type3"), "focus", "Quickbinding Set Focus sets secure type=focus")
+
+    targetCard = assert(findActionCard("target"))
+    menuCard = assert(findActionCard("menu"))
+    assert(targetCard.subText:GetText():find("Alt+Left", 1, true), "Target Unit card displays bound Alt+Left combo")
+    assert(menuCard.subText:GetText():find("Alt+Right", 1, true), "Open Unit Menu card displays bound Alt+Right combo")
+    eq(CC:CountCustomBindings(), 7)
+
     -- Closing Settings automatically exits Quickbind Mode
     ns.SettingsUI:Hide()
     eq(SUI.quickbindMode, false)
+
+    -- Clicking Unit Action cards while Quickbind is OFF does not modify bindings
+    ns.SettingsUI:Show("vuhdeux", "clickcast")
+    eq(SUI.quickbindMode, false)
+    targetCard = assert(findActionCard("target"))
+    targetCard:GetScript("OnClick")(targetCard, "Button5")
+    eq(CC:CountCustomBindings(), 7, "clicking action card with Quickbind OFF must not bind")
+    ns.SettingsUI:Hide()
 
     -- Legacy Classic spellbook fallback works when C_SpellBook has 0 tabs
     H.spellBookTabs = {}
@@ -1495,6 +1576,83 @@ do
     assert(SpF.ClassifyDefensiveName("Pain Suppression") == nil, "non-Forever Pain Suppression removed")
     assert(SpF.ClassifyDefensiveName("Hand of Protection") == nil, "non-Forever Hand alias removed")
     assert(SpF.ClassifyDefensiveName("Life Cocoon") == nil, "non-Forever Life Cocoon removed")
+    assert(#H.errors == 0)
+end
+
+-- === 14. In-combat HoT fallback (Renew omitted by Forever RAID_IN_COMBAT) & short custom buffs ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 2
+        H.units["player"] = { first = "Lyra", class = "PRIEST", hp = 100, maxHP = 100 }
+        H.units["party1"] = { first = "Thorin", class = "WARRIOR", role = "TANK", hp = 85, maxHP = 100 }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local tankBtn = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+
+    -- 1. Renew omitted by HELPFUL|PLAYER|RAID_IN_COMBAT still stays visible in combat via HELPFUL|PLAYER fallback,
+    --    while Fortitude and Shadowform remain excluded.
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 961, name = "Renew", icon = 135953, duration = 15, expirationTime = H.clock + 12,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 962, name = "Power Word: Fortitude", icon = 135987, duration = 1800, expirationTime = H.clock + 1700,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 963, name = "Shadowform", icon = 136200, duration = 0, expirationTime = 0,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+    }
+    ns.db.vuhdeux.hideBuffsInCombat = true
+    H.setCombat(true)
+    F:RefreshAllAuras(true)
+    assert(tankBtn.hotIcons[1]:IsShown(), "Renew must stay visible in combat even when RAID_IN_COMBAT omits it")
+    eq(tankBtn.hotIcons[1].icon._texture, 135953)
+    assert(not tankBtn.hotIcons[2]:IsShown(), "Fortitude and Shadowform must NOT leak into combat HoTs")
+
+    -- 2. Renew with secret duration in combat still stays visible via known HoT name,
+    --    while Inner Fire and fully-secret auras stay excluded; Rejuvenation in both filters is not duplicated.
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 970, name = "Rejuvenation", icon = 136081, duration = H.secret(12), expirationTime = H.secret(H.clock + 10),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true } },
+        { auraInstanceID = 971, name = "Renew", icon = 135953, duration = H.secret(15), expirationTime = H.secret(H.clock + 14),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 972, name = "Inner Fire", icon = 135926, duration = H.secret(600), expirationTime = H.secret(H.clock + 500),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 973, name = H.secret("Secret Long Buff"), icon = 134400, duration = H.secret(1800), expirationTime = H.secret(H.clock + 1700),
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+    }
+    F:RefreshAllAuras(true)
+    assert(tankBtn.hotIcons[1]:IsShown() and tankBtn.hotIcons[1].icon._texture == 136081, "Rejuvenation shown once from RAID_IN_COMBAT")
+    assert(tankBtn.hotIcons[2]:IsShown() and tankBtn.hotIcons[2].icon._texture == 135953, "Renew with secret duration shown from fallback")
+    assert(not tankBtn.hotIcons[3]:IsShown(), "No duplicate Rejuvenation and no Inner Fire / fully-secret leak")
+
+    -- 3. Custom watched Renew (cast by another Priest) stays visible in combat while long custom buffs hide.
+    ns.db.vuhdeux.customBuffs = "Renew, Elixir of the Mongoose"
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 981, name = "Renew", icon = 135953, duration = H.secret(15), expirationTime = H.secret(H.clock + 12),
+            filters = { ["HELPFUL"] = true } },
+        { auraInstanceID = 982, name = "Elixir of the Mongoose", icon = 134812, duration = 3600, expirationTime = H.clock + 3500,
+            filters = { ["HELPFUL"] = true } },
+    }
+    F:RefreshAllAuras(true)
+    assert(tankBtn.buffIcons[1]:IsShown() and tankBtn.buffIcons[1].icon._texture == 135953, "Custom watched Renew stays visible in combat")
+    assert(not tankBtn.buffIcons[2]:IsShown(), "Long custom buff hides in combat when hideBuffsInCombat is on")
+    -- 4. Paladin Seals (30s self-buffs) must never appear in the HoTs row out of combat or in combat.
+    H.unitAuras["party1"] = {
+        { auraInstanceID = 991, name = "Seal of Righteousness", icon = 132325, duration = 30, expirationTime = H.clock + 28,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true, ["HELPFUL|PLAYER|RAID_IN_COMBAT"] = true } },
+        { auraInstanceID = 992, name = "Seal of Command", icon = 132347, duration = 30, expirationTime = H.clock + 25,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 993, name = "Seal of the Crusader", icon = 135924, duration = 30, expirationTime = H.clock + 20,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 994, name = "Seal of Wisdom", icon = 135960, duration = 30, expirationTime = H.clock + 22,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+    }
+    H.setCombat(false)
+    F:RefreshAllAuras(false)
+    assert(not tankBtn.hotIcons[1]:IsShown(), "Paladin Seals must NOT appear in HoTs out of combat")
+    H.setCombat(true)
+    F:RefreshAllAuras(true)
+    assert(not tankBtn.hotIcons[1]:IsShown(), "Paladin Seals must NOT appear in HoTs in combat")
+    H.setCombat(false)
     assert(#H.errors == 0)
 end
 

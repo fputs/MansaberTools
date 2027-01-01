@@ -1420,7 +1420,8 @@ H.COMPONENTS = {
 }
 
 function H.spawnHeaderUnit(header, idx, unit)
-    local child = _G.CreateFrame("Button", (header:GetName() or "Header") .. "UnitButton" .. idx, header, "SecureUnitButtonTemplate")
+    local tpl = (header.GetAttribute and header:GetAttribute("template")) or "SecureActionButtonTemplate"
+    local child = _G.CreateFrame("Button", (header:GetName() or "Header") .. "UnitButton" .. idx, header, tpl)
     -- Execute initialConfigFunction in a restricted FrameHandle sandbox that mirrors
     -- Blizzard's RestrictedFrames.lua (intentionally omitting RegisterForClicks!).
     local snippet = header.GetAttribute and header:GetAttribute("initialConfigFunction")

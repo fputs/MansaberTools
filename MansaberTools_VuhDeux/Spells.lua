@@ -262,6 +262,57 @@ function Spells.IsKnownRaidBuffName(name)
     return Spells.MatchRaidBuffName(name) ~= nil
 end
 
+-- Known short-duration healer HoTs & shields for combat fallback when C-side
+-- HELPFUL|PLAYER|RAID_IN_COMBAT misses Classic/Forever spell flags or hides duration.
+Spells.COMBAT_HOT_SPELLS = {
+    ["renew"] = true,
+    ["rejuvenation"] = true,
+    ["regrowth"] = true,
+    ["lifebloom"] = true,
+    ["wild growth"] = true,
+    ["power word: shield"] = true,
+    ["abolish poison"] = true,
+    ["abolish disease"] = true,
+    ["prayer of mending"] = true,
+    ["earth shield"] = true,
+    ["riptide"] = true,
+    ["sacred shield"] = true,
+    ["beacon of light"] = true,
+    ["inspiration"] = true,
+    ["ancestral fortitude"] = true,
+    ["healing way"] = true,
+}
+
+function Spells.IsKnownHoTName(name)
+    local safe = ns.SafeString(name)
+    if not safe or safe == "" then return false end
+    return Spells.COMBAT_HOT_SPELLS[string.lower(safe)] == true
+end
+
+-- Short player self-buffs that should never appear in the HoTs row (e.g. 30s Paladin Seals).
+Spells.EXCLUDED_HOT_SPELLS = {
+    ["seal of righteousness"] = true,
+    ["seal of the crusader"] = true,
+    ["seal of command"] = true,
+    ["seal of justice"] = true,
+    ["seal of light"] = true,
+    ["seal of wisdom"] = true,
+    ["seal of blood"] = true,
+    ["seal of vengeance"] = true,
+    ["seal of the martyr"] = true,
+    ["seal of corruption"] = true,
+}
+
+function Spells.IsExcludedHoTName(name)
+    local safe = ns.SafeString(name)
+    if not safe or safe == "" then return false end
+    local low = string.lower(safe)
+    if Spells.EXCLUDED_HOT_SPELLS[low] then
+        return true
+    end
+    return low:match("^seal of ") ~= nil
+end
+
 function Spells.ParseCustomBuffs(raw)
     local list = {}
     local lookup = {}
@@ -280,6 +331,8 @@ function Spells.ParseCustomBuffs(raw)
                     icon = 134400,
                     spells = { clean },
                     lower = low,
+                    isCustom = true,
+                    showInCombat = Spells.IsKnownHoTName(clean),
                 }
             end
         end

@@ -245,6 +245,15 @@ local function hideUnused(slots, usedCount)
     end
 end
 
+local function recordSeen(seenIDs, aura)
+    local id = aura and aura.auraInstanceID
+    if id ~= nil and not ns.IsSecret(id) then
+        if seenIDs[id] then return true end
+        seenIDs[id] = true
+    end
+    return false
+end
+
 local function isRaidBuffOutOfCombat(aura, cfg)
     if not aura then return false end
     local name = ns.SafeString(aura.name)
@@ -271,6 +280,26 @@ local function isRaidBuffOutOfCombat(aura, cfg)
     return false
 end
 
+local function isHoTAllowedInCombatFallback(aura, cfg)
+    if not aura then return false end
+    local name = ns.SafeString(aura.name)
+    -- Never promote an aura whose name is unreadable (secret) from the unfiltered
+    -- HELPFUL|PLAYER fallback; secret-only combat HoTs come from HELPFUL|PLAYER|RAID_IN_COMBAT.
+    if not name or name == "" then
+        return false
+    end
+    if isRaidBuffOutOfCombat(aura, cfg) then
+        return false
+    end
+    local dur = aura.duration
+    if dur ~= nil and not ns.IsSecret(dur) and type(dur) == "number" then
+        return dur > 0 and dur <= 180
+    end
+    -- Duration is secret in combat: allow known healer HoTs/shields by name without
+    -- leaking permanent self-buffs (Inner Fire, Shadowform, Find Herbs, etc.).
+    return Spells.IsKnownHoTName(name)
+end
+
 function Auras.UpdateHoTs(btn, unit, inCombat, cfg)
     local slots = btn and btn.hotIcons
     if not slots then return 0 end
@@ -280,24 +309,53 @@ function Auras.UpdateHoTs(btn, unit, inCombat, cfg)
     end
 
     local maxHoTs = math.min(#slots, (cfg and cfg.maxHoTs) or 4)
-    local filter = inCombat and "HELPFUL|PLAYER|RAID_IN_COMBAT" or "HELPFUL|PLAYER"
-    local raw = Auras.Fetch(unit, filter, 16)
+    local seenIDs = {}
     local used = 0
 
-    for i = 1, #raw do
-        local aura = raw[i]
-        if inCombat or not isRaidBuffOutOfCombat(aura, cfg) then
-            used = used + 1
-            local slot = slots[used]
-            slot:SetAlpha(1)
-            setIconTexture(slot, aura.icon)
-            if slot.SetBackdropBorderColor then
-                slot:SetBackdropBorderColor(0.28, 0.85, 0.45, 0.95)
-            end
-            Auras.ApplyCooldown(slot, unit, aura, cfg.showHoTCountdown ~= false)
-            Auras.ApplyStacks(slot, unit, aura)
-            slot:Show()
+    local function pushHoT(aura)
+        if not aura or Spells.IsExcludedHoTName(aura.name) then return false end
+        if recordSeen(seenIDs, aura) then return false end
+        used = used + 1
+        local slot = slots[used]
+        slot:SetAlpha(1)
+        setIconTexture(slot, aura.icon)
+        if slot.SetBackdropBorderColor then
+            slot:SetBackdropBorderColor(0.28, 0.85, 0.45, 0.95)
+        end
+        Auras.ApplyCooldown(slot, unit, aura, cfg.showHoTCountdown ~= false)
+        Auras.ApplyStacks(slot, unit, aura)
+        slot:Show()
+        return true
+    end
+
+    if inCombat then
+        -- 1. Midnight / Forever native secret-safe combat HoT filter.
+        local combatRaw = Auras.Fetch(unit, "HELPFUL|PLAYER|RAID_IN_COMBAT", 16)
+        for i = 1, #combatRaw do
+            pushHoT(combatRaw[i])
             if used >= maxHoTs then break end
+        end
+
+        -- 2. Classic / Forever fallback: HELPFUL|PLAYER catches player-cast HoTs
+        --    (such as Priest Renew or Classic spell ranks) omitted by RAID_IN_COMBAT.
+        if used < maxHoTs then
+            local playerRaw = Auras.Fetch(unit, "HELPFUL|PLAYER", 16)
+            for i = 1, #playerRaw do
+                local aura = playerRaw[i]
+                if isHoTAllowedInCombatFallback(aura, cfg) then
+                    pushHoT(aura)
+                    if used >= maxHoTs then break end
+                end
+            end
+        end
+    else
+        local raw = Auras.Fetch(unit, "HELPFUL|PLAYER", 16)
+        for i = 1, #raw do
+            local aura = raw[i]
+            if not isRaidBuffOutOfCombat(aura, cfg) then
+                pushHoT(aura)
+                if used >= maxHoTs then break end
+            end
         end
     end
 
@@ -354,10 +412,10 @@ function Auras.UpdateBuffs(btn, unit, inCombat, cfg, defCount)
     if hideLongInCombat then
         -- Long raid buffs hide in combat (and Missing mode is OOC-only), while short-lived
         -- combat utility buffs (Innervate, Blessing of Freedom, Power Infusion, Fear Ward,
-        -- Divine Intervention, Mana Tide Totem, etc.) remain visible mid-fight.
+        -- Divine Intervention, Mana Tide Totem, etc.) and short custom buffs remain visible mid-fight.
         local combatWatched = {}
         for i = 1, #watched do
-            if watched[i].showInCombat then
+            if watched[i].showInCombat or watched[i].isCustom then
                 combatWatched[#combatWatched + 1] = watched[i]
             end
         end
@@ -442,7 +500,12 @@ function Auras.UpdateBuffs(btn, unit, inCombat, cfg, defCount)
             for i = 1, #watched do
                 local g = watched[i]
                 local aura = presentByKey[g.key]
-                if aura then
+                local allowCustomInCombat = true
+                if aura and hideLongInCombat and g.isCustom and not g.showInCombat then
+                    local dur = aura.duration
+                    allowCustomInCombat = (dur ~= nil and not ns.IsSecret(dur) and type(dur) == "number" and dur > 0 and dur <= 180)
+                end
+                if aura and allowCustomInCombat then
                     used = used + 1
                     local slot = slots[used]
                     slot:SetAlpha(1)
@@ -461,15 +524,6 @@ function Auras.UpdateBuffs(btn, unit, inCombat, cfg, defCount)
 
     hideUnused(slots, used)
     return used
-end
-
-local function recordSeen(seenIDs, aura)
-    local id = aura and aura.auraInstanceID
-    if id ~= nil and not ns.IsSecret(id) then
-        if seenIDs[id] then return true end
-        seenIDs[id] = true
-    end
-    return false
 end
 
 local function isDefensiveDurationPlausible(aura)

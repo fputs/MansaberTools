@@ -23,6 +23,42 @@ local ACTION_LABELS = {
     macro = "Macro",
 }
 
+local ACTIVE_ACTION_LABELS = {
+    target = "Target Unit",
+    focus = "Set Focus",
+    menu = "Open Unit Menu",
+}
+
+local UNIT_ACTION_CARDS = {
+    {
+        action = "target",
+        name = "Target Unit",
+        bindDisplay = "Target Unit",
+        tooltipDesc = "Selects the clicked party or raid member as your target (like default Left Click).",
+        icon = 132213, -- Ability_Hunter_SniperShot
+        defaultMod = "",
+        defaultButton = "1",
+        defaultLabel = "Left",
+    },
+    {
+        action = "menu",
+        name = "Open Unit Menu",
+        bindDisplay = "Open Unit Menu",
+        tooltipDesc = "Opens the unit's right-click context menu (whisper, inspect, trade, invite, raid mark, etc.).",
+        icon = 134063, -- INV_Misc_Gear_01
+        defaultMod = "alt-",
+        defaultButton = "2",
+        defaultLabel = "Alt+Right",
+    },
+    {
+        action = "focus",
+        name = "Set Focus",
+        bindDisplay = "Set Focus",
+        tooltipDesc = "Sets the clicked party or raid member as your focus target.",
+        icon = 133885, -- INV_Misc_Eye_01
+    },
+}
+
 local ACTION_ORDER = { "none", "spell", "target", "focus", "menu", "macro" }
 
 local ICON_BORDER_BACKDROP = {
@@ -77,49 +113,64 @@ local function describeBindingTarget(bind)
         if #oneLine > 44 then oneLine = oneLine:sub(1, 41) .. "..." end
         return "Macro: " .. oneLine
     end
-    return ACTION_LABELS[bind.action] or tostring(bind.action)
+    return ACTIVE_ACTION_LABELS[bind.action] or ACTION_LABELS[bind.action] or tostring(bind.action)
 end
 
-local function ensureSpellCard(panel, idx)
-    local card = panel.spellCards[idx]
-    if card then return card end
-
-    card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    card:SetBackdrop(ns.Backdrop.flat)
-
-    local iconBtn = CreateFrame("Button", nil, card, "BackdropTemplate")
-    iconBtn:SetSize(30, 30)
-    iconBtn:SetPoint("LEFT", 5, 0)
-    iconBtn:SetBackdrop(ICON_BORDER_BACKDROP)
-    iconBtn:SetBackdropColor(0.03, 0.04, 0.06, 1)
-    iconBtn:EnableMouse(true)
-    if iconBtn.RegisterForClicks then
-        iconBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp", "Button4Up", "Button5Up")
+local function createQuickbindCard(panel)
+    local card = CreateFrame("Button", nil, panel, "BackdropTemplate")
+    card:SetBackdrop(ICON_BORDER_BACKDROP)
+    card:EnableMouse(true)
+    if card.RegisterForClicks then
+        card:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp", "Button4Up", "Button5Up")
     end
 
-    local tex = iconBtn:CreateTexture(nil, "ARTWORK")
+    local iconFrame = CreateFrame("Frame", nil, card, "BackdropTemplate")
+    iconFrame:SetSize(30, 30)
+    iconFrame:SetPoint("LEFT", 5, 0)
+    iconFrame:SetBackdrop(ICON_BORDER_BACKDROP)
+    iconFrame:SetBackdropColor(0.03, 0.04, 0.06, 1)
+    if iconFrame.EnableMouse then
+        iconFrame:EnableMouse(false)
+    end
+
+    local tex = iconFrame:CreateTexture(nil, "ARTWORK")
     tex:SetPoint("TOPLEFT", 2, -2)
     tex:SetPoint("BOTTOMRIGHT", -2, 2)
     if tex.SetTexCoord then
         tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
-    iconBtn.icon = tex
-    card.iconBtn = iconBtn
+    iconFrame.icon = tex
+    card.iconFrame = iconFrame
 
     local nameText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nameText:SetPoint("TOPLEFT", iconBtn, "TOPRIGHT", 6, -2)
+    nameText:SetPoint("TOPLEFT", iconFrame, "TOPRIGHT", 6, -2)
     nameText:SetPoint("RIGHT", card, "RIGHT", -6, 0)
     nameText:SetJustifyH("LEFT")
     nameText:SetWordWrap(false)
     card.nameText = nameText
 
     local subText = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    subText:SetPoint("BOTTOMLEFT", iconBtn, "BOTTOMRIGHT", 6, 2)
+    subText:SetPoint("BOTTOMLEFT", iconFrame, "BOTTOMRIGHT", 6, 2)
     subText:SetPoint("RIGHT", card, "RIGHT", -6, 0)
     subText:SetJustifyH("LEFT")
     subText:SetWordWrap(false)
     card.subText = subText
 
+    return card
+end
+
+local function ensureActionCard(panel, idx)
+    local card = panel.actionCards[idx]
+    if card then return card end
+    card = createQuickbindCard(panel)
+    panel.actionCards[idx] = card
+    return card
+end
+
+local function ensureSpellCard(panel, idx)
+    local card = panel.spellCards[idx]
+    if card then return card end
+    card = createQuickbindCard(panel)
     panel.spellCards[idx] = card
     return card
 end
@@ -156,8 +207,8 @@ local function ensureActiveBindRow(panel, idx)
     return row
 end
 
-function SettingsUI:QuickbindSpell(spell, mouseButton)
-    if not spell or not spell.castValue then return false end
+function SettingsUI:QuickbindAction(action, value, displayLabel, mouseButton)
+    if not action or action == "none" then return false end
     local buttonId = ClickCast.MapMouseButton(mouseButton)
     if not buttonId then
         self.statusMsg = "|cffff8066Unsupported mouse button for Quickbind: " .. tostring(mouseButton) .. "|r"
@@ -168,15 +219,21 @@ function SettingsUI:QuickbindSpell(spell, mouseButton)
     end
 
     local modPrefix = ClickCast.GetCurrentModifierPrefix()
-    local ok, err = ClickCast:SetEntry(modPrefix, buttonId, "spell", spell.castValue)
+    local ok, err = ClickCast:SetEntry(modPrefix, buttonId, action, value or "")
     if ok then
         local combo = ClickCast.FormatBindingKey(modPrefix, buttonId)
-        self.statusMsg = "|cff66bb6aBound " .. combo .. " -> " .. tostring(spell.bindDisplay or spell.castValue) .. "|r"
+        local targetLabel = displayLabel or value or ACTIVE_ACTION_LABELS[action] or ACTION_LABELS[action] or action
+        self.statusMsg = "|cff66bb6aBound " .. combo .. " -> " .. tostring(targetLabel) .. "|r"
     else
         self.statusMsg = "|cffff8066" .. tostring(err) .. "|r"
     end
     if ns.SettingsUI then ns.SettingsUI:Refresh() end
     return ok
+end
+
+function SettingsUI:QuickbindSpell(spell, mouseButton)
+    if not spell or not spell.castValue then return false end
+    return self:QuickbindAction("spell", spell.castValue, spell.bindDisplay or spell.castValue, mouseButton)
 end
 
 function SettingsUI:BuildClickCastPanel(parent, width)
@@ -208,6 +265,11 @@ function SettingsUI:BuildClickCastPanel(parent, width)
         panel.qbHelp:SetPoint("TOPLEFT", 8, -36)
         panel.qbHelp:SetJustifyH("LEFT")
         panel.qbHelp:SetWordWrap(true)
+
+        -- Unit Actions quickbind section (Target Unit, Open Unit Menu, Set Focus)
+        panel.actionHeader = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        panel.actionHeader:SetJustifyH("LEFT")
+        panel.actionCards = {}
 
         -- Spellbook header + search + tab filters
         panel.spellHeader = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -323,20 +385,20 @@ function SettingsUI:BuildClickCastPanel(parent, width)
         panel.qbBar:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
         ns.SetButtonActive(panel.quickbindBtn, true)
         panel.quickbindBtn:SetText("Quickbind: ON")
-        panel.qbHelp:SetText("|cffffd147Quickbind active:|r Click any spell icon below with mouse + Shift/Ctrl/Alt to bind.")
+        panel.qbHelp:SetText("|cffffd147Quickbind active:|r Click any unit action or spell below with mouse + Shift/Ctrl/Alt to bind.")
     else
         panel.qbBar:SetBackdropColor(ns.Palette.panel[1], ns.Palette.panel[2], ns.Palette.panel[3], 0.92)
         panel.qbBar:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
         ns.SetButtonActive(panel.quickbindBtn, false)
         panel.quickbindBtn:SetText("Quickbind: OFF")
-        panel.qbHelp:SetText("Enable Quickbind to click any spell icon with a mouse + modifier combo.")
+        panel.qbHelp:SetText("Enable Quickbind to click any unit action or spell below with a mouse + modifier combo.")
     end
     panel.qbHelp:SetWidth(width - 34)
 
     panel.quickbindBtn:SetScript("OnClick", function()
         SettingsUI.quickbindMode = not SettingsUI.quickbindMode
         SettingsUI.statusMsg = SettingsUI.quickbindMode
-            and "|cffffd147Quickbind ON — click any spell icon with mouse + modifier combo.|r"
+            and "|cffffd147Quickbind ON — click any unit action or spell below with mouse + modifier combo.|r"
             or "Quickbind OFF."
         if ns.SettingsUI then ns.SettingsUI:Refresh() end
     end)
@@ -354,7 +416,121 @@ function SettingsUI:BuildClickCastPanel(parent, width)
 
     y = y - qbBarH - 10
 
-    -- 2. Available Spells list (from player's spellbook)
+    -- 2. Built-in Unit Actions (Target Unit, Open Unit Menu, Set Focus)
+    panel.actionHeader:ClearAllPoints()
+    panel.actionHeader:SetPoint("TOPLEFT", 10, y)
+    panel.actionHeader:SetText("|cffffd147Unit Actions|r  |cff8fa6c9(Target, Right-Click Menu & Focus)|r")
+    y = y - 20
+
+    local actionCols = #UNIT_ACTION_CARDS
+    local actionGapX = 6
+    local actionCardW = math.floor((width - 16 - actionGapX * (actionCols - 1)) / actionCols)
+    local actionCardH = 40
+
+    for i, act in ipairs(UNIT_ACTION_CARDS) do
+        local card = ensureActionCard(panel, i)
+        local cx = 8 + (i - 1) * (actionCardW + actionGapX)
+        card:ClearAllPoints()
+        card:SetPoint("TOPLEFT", cx, y)
+        card:SetSize(actionCardW, actionCardH)
+        card._unitAction = act.action
+
+        local customBinds = ClickCast:FindBindingsForAction(act.action)
+        local boundText = formatBoundCombos(customBinds)
+        local defaultActive = false
+        if act.defaultButton then
+            defaultActive = (ClickCast:GetEntry(act.defaultMod or "", act.defaultButton) == nil)
+        end
+
+        local bgR, bgG, bgB, bgA
+        if boundText then
+            bgR, bgG, bgB, bgA = 0.08, 0.22, 0.20, 0.72
+        else
+            local bg = ns.Palette.rowEven
+            bgR, bgG, bgB, bgA = bg[1], bg[2], bg[3], bg[4]
+        end
+
+        card.iconFrame.icon:SetTexture(act.icon)
+
+        local function applyActionRestStyle(selfCard)
+            selfCard:SetBackdropColor(bgR, bgG, bgB, bgA)
+            if SettingsUI.quickbindMode then
+                selfCard:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 0.85)
+                selfCard.iconFrame:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
+            elseif boundText then
+                selfCard:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.70)
+                selfCard.iconFrame:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.95)
+            else
+                selfCard:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.45)
+                selfCard.iconFrame:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
+            end
+        end
+        applyActionRestStyle(card)
+
+        card.nameText:SetText(act.name)
+        if boundText then
+            card.subText:SetText("|cff66bb6a" .. boundText .. "|r")
+        elseif defaultActive then
+            card.subText:SetText("|cff8fa6c9Default: " .. act.defaultLabel .. "|r")
+        else
+            card.subText:SetText("Not bound")
+        end
+
+        card:SetScript("OnEnter", function(selfCard)
+            if SettingsUI.quickbindMode then
+                selfCard:SetBackdropColor(0.11, 0.26, 0.46, 0.94)
+                selfCard:SetBackdropBorderColor(0.40, 0.95, 0.55, 1)
+                selfCard.iconFrame:SetBackdropBorderColor(0.40, 0.95, 0.55, 1)
+            else
+                selfCard:SetBackdropColor(ns.Palette.rowHover[1], ns.Palette.rowHover[2], ns.Palette.rowHover[3], ns.Palette.rowHover[4])
+                selfCard:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 0.75)
+            end
+            if GameTooltip and GameTooltip.SetOwner then
+                GameTooltip:SetOwner(selfCard, "ANCHOR_RIGHT")
+                if GameTooltip.SetText then
+                    GameTooltip:SetText(act.name, 1, 1, 1)
+                end
+                if GameTooltip.AddLine then
+                    GameTooltip:AddLine(act.tooltipDesc, 1, 0.88, 0.48, true)
+                    if boundText then
+                        GameTooltip:AddLine("Bound: " .. boundText, 0.40, 0.78, 0.45, true)
+                    end
+                    if defaultActive then
+                        GameTooltip:AddLine("Default active: " .. act.defaultLabel, 0.65, 0.75, 0.88, true)
+                    end
+                    GameTooltip:AddLine(" ")
+                    if SettingsUI.quickbindMode then
+                        GameTooltip:AddLine("Quickbind ON: Click anywhere on this action with any mouse button + Shift/Ctrl/Alt to bind.", 0.31, 0.76, 0.97, true)
+                    else
+                        GameTooltip:AddLine("Enable Quickbind Mode above to bind by clicking this action.", 0.7, 0.7, 0.7, true)
+                    end
+                end
+                GameTooltip:Show()
+            end
+        end)
+
+        card:SetScript("OnLeave", function(selfCard)
+            applyActionRestStyle(selfCard)
+            if GameTooltip and GameTooltip.Hide then
+                GameTooltip:Hide()
+            end
+        end)
+
+        card:SetScript("OnClick", function(_, mouseButton)
+            if not SettingsUI.quickbindMode then
+                SettingsUI.statusMsg = "|cffffd264Turn on Quickbind Mode above, then click any action or spell to bind it.|r"
+                panel.statusText:SetText(SettingsUI.statusMsg)
+                return
+            end
+            SettingsUI:QuickbindAction(act.action, "", act.bindDisplay, mouseButton)
+        end)
+
+        card:Show()
+    end
+
+    y = y - actionCardH - 12
+
+    -- 3. Available Spells list (from player's spellbook)
     local allSpells, tabs = Spells.GetPlayerSpells(showAllRanks)
     local tabValid = false
     for i = 1, #tabs do
@@ -475,22 +651,30 @@ function SettingsUI:BuildClickCastPanel(parent, width)
             local binds = ClickCast:FindBindingsForSpell(spell.castValue)
             local boundText = formatBoundCombos(binds)
 
+            local bgR, bgG, bgB, bgA
             if boundText then
-                card:SetBackdropColor(0.08, 0.22, 0.20, 0.72)
+                bgR, bgG, bgB, bgA = 0.08, 0.22, 0.20, 0.72
             else
                 local bg = (rowIdx % 2 == 0) and ns.Palette.rowEven or ns.Palette.rowOdd
-                card:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+                bgR, bgG, bgB, bgA = bg[1], bg[2], bg[3], bg[4]
             end
 
-            card.iconBtn.icon:SetTexture(spell.icon or 134400)
-            local qbOn = self.quickbindMode == true
-            if qbOn then
-                card.iconBtn:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
-            elseif boundText then
-                card.iconBtn:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.95)
-            else
-                card.iconBtn:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
+            card.iconFrame.icon:SetTexture(spell.icon or 134400)
+
+            local function applyCardRestStyle(selfCard)
+                selfCard:SetBackdropColor(bgR, bgG, bgB, bgA)
+                if SettingsUI.quickbindMode then
+                    selfCard:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 0.85)
+                    selfCard.iconFrame:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
+                elseif boundText then
+                    selfCard:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.70)
+                    selfCard.iconFrame:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.95)
+                else
+                    selfCard:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.45)
+                    selfCard.iconFrame:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
+                end
             end
+            applyCardRestStyle(card)
 
             local titleText = spell.name
             if showAllRanks and spell.rankLabel then
@@ -506,12 +690,17 @@ function SettingsUI:BuildClickCastPanel(parent, width)
                 card.subText:SetText(spell.displaySub or "")
             end
 
-            card.iconBtn:SetScript("OnEnter", function(selfBtn)
+            card:SetScript("OnEnter", function(selfCard)
                 if SettingsUI.quickbindMode then
-                    selfBtn:SetBackdropBorderColor(0.40, 0.95, 0.55, 1)
+                    selfCard:SetBackdropColor(0.11, 0.26, 0.46, 0.94)
+                    selfCard:SetBackdropBorderColor(0.40, 0.95, 0.55, 1)
+                    selfCard.iconFrame:SetBackdropBorderColor(0.40, 0.95, 0.55, 1)
+                else
+                    selfCard:SetBackdropColor(ns.Palette.rowHover[1], ns.Palette.rowHover[2], ns.Palette.rowHover[3], ns.Palette.rowHover[4])
+                    selfCard:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 0.75)
                 end
                 if GameTooltip and GameTooltip.SetOwner then
-                    GameTooltip:SetOwner(selfBtn, "ANCHOR_RIGHT")
+                    GameTooltip:SetOwner(selfCard, "ANCHOR_RIGHT")
                     local setOk = false
                     if spell.spellID and GameTooltip.SetSpellByID then
                         setOk = pcall(GameTooltip.SetSpellByID, GameTooltip, spell.spellID)
@@ -522,31 +711,25 @@ function SettingsUI:BuildClickCastPanel(parent, width)
                     if GameTooltip.AddLine then
                         GameTooltip:AddLine(" ")
                         if SettingsUI.quickbindMode then
-                            GameTooltip:AddLine("Quickbind ON: Click icon with any mouse button + Shift/Ctrl/Alt to bind.", 0.31, 0.76, 0.97, true)
+                            GameTooltip:AddLine("Quickbind ON: Click anywhere on this spell with any mouse button + Shift/Ctrl/Alt to bind.", 0.31, 0.76, 0.97, true)
                         else
-                            GameTooltip:AddLine("Enable Quickbind Mode above to bind by clicking this icon.", 0.7, 0.7, 0.7, true)
+                            GameTooltip:AddLine("Enable Quickbind Mode above to bind by clicking this spell.", 0.7, 0.7, 0.7, true)
                         end
                     end
                     GameTooltip:Show()
                 end
             end)
 
-            card.iconBtn:SetScript("OnLeave", function(selfBtn)
-                if SettingsUI.quickbindMode then
-                    selfBtn:SetBackdropBorderColor(ns.Palette.gold[1], ns.Palette.gold[2], ns.Palette.gold[3], 1)
-                elseif boundText then
-                    selfBtn:SetBackdropBorderColor(0.40, 0.78, 0.45, 0.95)
-                else
-                    selfBtn:SetBackdropBorderColor(ns.Palette.subtleBorder[1], ns.Palette.subtleBorder[2], ns.Palette.subtleBorder[3], 0.9)
-                end
+            card:SetScript("OnLeave", function(selfCard)
+                applyCardRestStyle(selfCard)
                 if GameTooltip and GameTooltip.Hide then
                     GameTooltip:Hide()
                 end
             end)
 
-            card.iconBtn:SetScript("OnClick", function(_, mouseButton)
+            card:SetScript("OnClick", function(_, mouseButton)
                 if not SettingsUI.quickbindMode then
-                    SettingsUI.statusMsg = "|cffffd264Turn on Quickbind Mode above, then click a spell's picture to bind it.|r"
+                    SettingsUI.statusMsg = "|cffffd264Turn on Quickbind Mode above, then click any action or spell to bind it.|r"
                     panel.statusText:SetText(SettingsUI.statusMsg)
                     return
                 end

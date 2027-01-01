@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - LFG
 ## Notes: Unified group-finding window: applicant whispers, private contacts, visible Group Finder/LFG listings, seat counter and /who queue.
 ## Author: fputs
-## Version: 1.9.0
+## Version: 1.9.1
 ## Dependencies: MansaberTools
 ## OptionalDeps: MansaberTools_Ignore
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-VERSION = '1.9.0'
+VERSION = '1.9.1'
 CORE = 'MansaberTools'
 ARCHIVE_SUFFIX = '-forever'
 ADDONS = [

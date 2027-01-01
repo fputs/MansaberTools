@@ -292,9 +292,14 @@ function ClickCast:ApplyToButton(btn, unit)
         return false
     end
 
+    local reg = self:GetClickRegistration()
     if btn.RegisterForClicks then
-        btn:RegisterForClicks(self:GetClickRegistration())
+        -- Register both Up and Down so SecureActionButton_OnClick always receives
+        -- the matching phase (whether firing on key-down or mouse-up) and never
+        -- silently drops clicks when ActionButtonUseKeyDown / isSecureMousePress differ.
+        btn:RegisterForClicks("AnyUp", "AnyDown")
     end
+    btn:SetAttribute("useOnKeyDown", reg == "AnyDown")
 
     local bindings = self:GetBindings(false)
     local resolvedUnit = unit or (btn.GetAttribute and ns.SafeString(btn:GetAttribute("unit"))) or "player"
@@ -402,6 +407,18 @@ function ClickCast:FindBindingsForSpell(castValue)
         local b = sorted[i]
         if b.action == "spell" and string.lower(strtrim(b.value or "")) == target then
             out[#out + 1] = b
+        end
+    end
+    return out
+end
+
+function ClickCast:FindBindingsForAction(action)
+    if type(action) ~= "string" or action == "" or action == "none" then return {} end
+    local sorted = self:GetSortedCustomBindings()
+    local out = {}
+    for i = 1, #sorted do
+        if sorted[i].action == action then
+            out[#out + 1] = sorted[i]
         end
     end
     return out
