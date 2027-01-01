@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - Bags
 ## Notes: Unified sectioned bag window grouping items by type with live search, quality borders, virtual stacking, bag bar and sort.
 ## Author: fputs
-## Version: 1.10.0
+## Version: 1.10.1
 ## Dependencies: MansaberTools
 
 Scanner.lua

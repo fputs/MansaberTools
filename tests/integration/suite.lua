@@ -209,7 +209,8 @@ do
     assert(#H.errors == 0, H.errors[1])
 end
 
--- 5. GamePad mode skips Menu.ModifyMenu registration and unit menu mutation to prevent target-menu taint
+-- 5. GamePad mode skips Menu.ModifyMenu registration and unit menu mutation to prevent target-menu taint,
+--    while mouse & keyboard with synced GamePadEnable=1 (IsUsingGamepad() == false) still hooks chat & target menus.
 do
     local n = H.load(nil, function()
         _G.C_GamePad = { IsEnabled = function() return true end }
@@ -221,10 +222,49 @@ do
     local rootDesc = {
         CreateDivider = function() touched = true end,
         CreateTitle = function() touched = true end,
-        CreateButton = function() touched = true end,
+        CreateButton = function(_, label) touched = true; return label end,
     }
     n.Hooks._ModifyUnitMenu(nil, rootDesc, { unit = "target" })
     assert(not touched)
+
+    -- Mouse & keyboard with GamePadEnable=1 (synced CVar from Steambox) -> IsUsingGamepad() == false -> menus ARE hooked!
+    local usingPad = false
+    local n2 = H.load(nil, function()
+        H.cvars.GamePadEnable = "1"
+        _G.C_GamePad = { IsEnabled = function() return true end }
+        _G.IsUsingGamepad = function() return usingPad end
+    end)
+    assert(n2.Hooks._menusHooked)
+    assert(H.menuModifiers["MENU_UNIT_FRIEND"] ~= nil)
+    assert(H.menuModifiers["MENU_UNIT_PLAYER"] ~= nil)
+    assert(H.menuModifiers["MENU_UNIT_TARGET"] ~= nil)
+
+    -- Chat right-click with hyphenated Forever name + server does not duplicate surname and exposes Ignore Player
+    local chatLabels = {}
+    local chatDesc = {
+        CreateDivider = function() end,
+        CreateTitle = function() end,
+        CreateButton = function(_, label, fn) chatLabels[#chatLabels + 1] = { label = label, fn = fn } end,
+    }
+    n2.Hooks._ModifyUnitMenu(nil, chatDesc, { name = "Spam-Troll", server = "Troll" })
+    local ignoreBtn
+    for _, b in ipairs(chatLabels) do
+        if b.label == "Ignore Player (Mansaber Tools)" then ignoreBtn = b end
+    end
+    assert(ignoreBtn ~= nil, "Chat right-click must expose Ignore Player (Mansaber Tools)")
+    ignoreBtn.fn()
+    assert(n2:IsPlayerBlocked("spam troll"))
+
+    -- Switching to active gamepad mid-session suppresses unit menu mutation immediately
+    usingPad = true
+    local padTouched = false
+    n2.Hooks._ModifyUnitMenu(nil, {
+        CreateDivider = function() padTouched = true end,
+        CreateTitle = function() padTouched = true end,
+        CreateButton = function() padTouched = true end,
+    }, { name = "Other-Player" })
+    assert(not padTouched)
+
     assert(#H.errors == 0, H.errors[1])
 end
 

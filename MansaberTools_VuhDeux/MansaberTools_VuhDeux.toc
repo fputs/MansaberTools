@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - VuhDeux
 ## Notes: Mouse-and-keyboard party and raid frame replacement with click-casting, HoTs with spinning countdown wheels, combat-hiding buffs, defensives and debuff filters.
 ## Author: fputs
-## Version: 1.10.0
+## Version: 1.10.1
 ## Dependencies: MansaberTools
 
 Spells.lua

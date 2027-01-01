@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - Swing Timer
 ## Notes: Optional Forever 16001 weapon swing timer for Main-Hand, Off-Hand, and Ranged/Wand with queued-swing highlights, Hunter Auto Shot clip zone, parry-haste, Cast Bar anchoring and gamepad positioning.
 ## Author: fputs
-## Version: 1.10.0
+## Version: 1.10.1
 ## Dependencies: MansaberTools
 ## OptionalDeps: MansaberTools_CastBar
 

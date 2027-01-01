@@ -14,10 +14,17 @@ ns.Hooks = Hooks
 
 local UNIT_MENU_TAGS = {
     "MENU_UNIT_PLAYER",
-    "MENU_UNIT_FRIEND",
-    "MENU_UNIT_PARTY",
-    "MENU_UNIT_RAID_PLAYER",
     "MENU_UNIT_ENEMY_PLAYER",
+    "MENU_UNIT_TARGET",
+    "MENU_UNIT_FOCUS",
+    "MENU_UNIT_PARTY",
+    "MENU_UNIT_RAID",
+    "MENU_UNIT_RAID_PLAYER",
+    "MENU_UNIT_FRIEND",
+    "MENU_UNIT_FRIEND_OFFLINE",
+    "MENU_UNIT_CHAT_ROSTER",
+    "MENU_UNIT_COMMUNITIES_GUILD_MEMBER",
+    "MENU_UNIT_COMMUNITIES_WOW_MEMBER",
 }
 
 local function sortedEntries(map)
@@ -219,10 +226,12 @@ end
 -- === Shared Right-Click Unit Context Menu Dispatcher ===
 
 function Hooks.IsGamePadActive()
-    if C_GamePad and C_GamePad.IsEnabled and ns.Read(C_GamePad.IsEnabled) == true then
-        return true
+    -- IsUsingGamepad() reflects the actual active input device (false on mouse & keyboard
+    -- even when the account-synced GamePadEnable CVar is 1 from another PC like Steambox).
+    if IsUsingGamepad then
+        return ns.Read(IsUsingGamepad) == true
     end
-    if IsUsingGamepad and ns.Read(IsUsingGamepad) == true then
+    if C_GamePad and C_GamePad.IsEnabled and ns.Read(C_GamePad.IsEnabled) == true then
         return true
     end
     local get = (C_CVar and C_CVar.GetCVar) or GetCVar
@@ -250,12 +259,16 @@ local function ResolveContextTarget(contextData)
         fullName = ns.GetUnitFullName(contextData.unit)
         guildName = GetGuildInfo and ns.SafeString(GetGuildInfo(contextData.unit)) or nil
     end
-    if not fullName and not ns.IsSecret(contextData.name) and contextData.name then
+    local rawName = not ns.IsSecret(contextData.name) and contextData.name or nil
+    if not rawName and not ns.IsSecret(contextData.chatTarget) and contextData.chatTarget then
+        rawName = contextData.chatTarget
+    end
+    if not fullName and rawName and rawName ~= "" then
         local server = not ns.IsSecret(contextData.server) and contextData.server and contextData.server or nil
-        if server and server ~= "" then
-            fullName = ns.NormalizeName(contextData.name .. " " .. server)
+        if server and server ~= "" and not rawName:find("-", 1, true) and not rawName:find(" ", 1, true) then
+            fullName = ns.NormalizeName(rawName .. " " .. server)
         else
-            fullName = ns.NormalizeName(contextData.name)
+            fullName = ns.NormalizeName(rawName)
         end
     end
     if fullName and guildName == nil and ns.GuildCache then
@@ -310,6 +323,16 @@ end
 ns:On("ADDON_READY", function()
     Hooks:HookTooltips()
     Hooks:HookMenus()
+    if not Hooks._gpListener then
+        local f = CreateFrame("Frame")
+        pcall(f.RegisterEvent, f, "GAME_PAD_ACTIVE_CHANGED")
+        f:SetScript("OnEvent", function(_, _, isActive)
+            if not ns.IsSecret(isActive) and isActive == false then
+                Hooks:HookMenus()
+            end
+        end)
+        Hooks._gpListener = f
+    end
 end)
 
 -- Exposed for unit tests
