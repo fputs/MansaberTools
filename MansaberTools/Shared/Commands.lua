@@ -213,11 +213,25 @@ local function handleStats()
 end
 
 local function handleDiag()
-    local blocked = ns.session.lastBlockedAction
-    ns.Print("Last blocked action this session: " .. (blocked and
-        (blocked.event .. " " .. (blocked.func or "(unknown)")) or "none"))
-    for _, entry in ipairs(sortedList(Commands._diag)) do
-        entry.fn()
+    local lines = {}
+    local origPrint = ns.Print
+    ns.Print = function(msg)
+        lines[#lines + 1] = tostring(msg)
+        origPrint(msg)
+    end
+    local ok, err = pcall(function()
+        local blocked = ns.session.lastBlockedAction
+        ns.Print("Mansaber Tools v" .. tostring(ns.version) .. " Diagnostics")
+        ns.Print("Last blocked action this session: " .. (blocked and
+            (blocked.event .. " " .. (blocked.func or "(unknown)")) or "none"))
+        for _, entry in ipairs(sortedList(Commands._diag)) do
+            entry.fn()
+        end
+    end)
+    ns.Print = origPrint
+    if not ok then error(err) end
+    if ns.ShowCopyDialog then
+        ns.ShowCopyDialog("Mansaber Tools — Diagnostics", lines)
     end
 end
 

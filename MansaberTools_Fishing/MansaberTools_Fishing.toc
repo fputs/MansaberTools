@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - Fishing
 ## Notes: Single-button fishing via WoW Key Bindings ('Fishing button') when a fishing rod is equipped: casts Fishing when idle and interacts with the bobber while channeling.
 ## Author: fputs
-## Version: 1.10.1
+## Version: 1.10.2
 ## Dependencies: MansaberTools
 
 Fishing.lua

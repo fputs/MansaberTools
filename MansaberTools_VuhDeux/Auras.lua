@@ -955,51 +955,161 @@ end
 
 function Auras.DumpHoTDebug(unit)
     local target = unit or "player"
+    local lines = {}
+    local function add(msg)
+        lines[#lines + 1] = msg
+        ns.Print(msg)
+    end
+
+    local ver, build, _, iface = "", "", "", 0
+    if GetBuildInfo then
+        local okB, v, b, _, i = pcall(GetBuildInfo)
+        if okB then ver, build, iface = v, b, i end
+    end
+    local locale = (type(_G.GetLocale) == "function" and _G.GetLocale()) or "unknown"
     local rawGuid = UnitGUID and UnitGUID(target) or nil
     local cls = nil
     if UnitClass then
         local _, c = UnitClass("player")
         cls = c
     end
-    local combatNow = (InCombatLockdown and InCombatLockdown() == true) or (UnitAffectingCombat and UnitAffectingCombat("player") == true) or false
+    local combatNow = (InCombatLockdown and InCombatLockdown() == true)
+        or (UnitAffectingCombat and ns.Read(UnitAffectingCombat, "player") == true) or false
     local castStr = recentPlayerCast
         and string.format("%s(selfOnly=%s, age=%.1fs)", tostring(recentPlayerCast.kind), tostring(recentPlayerCast.selfOnly), ((GetTime and GetTime()) or 0) - recentPlayerCast.time)
         or "none"
+    local vdCfg = ns.db and ns.db.vuhdeux
+    local blocked = ns.session and ns.session.lastBlockedAction
+    local inGrp = IsInGroup and ns.Read(IsInGroup) == true or false
+    local inRd = IsInRaid and ns.Read(IsInRaid) == true or false
 
-    ns.Print(string.format("VuhDeux HoT Debug | unit=%s combat=%s class=%s hasHoTs=%s guid=%s key=%s recentCast=%s",
+    add(string.format("VuhDeux HoT Debug | Addon=v%s | Build=%s (%s) iface=%s | Locale=%s",
+        tostring(ns.version), tostring(ver), tostring(build), tostring(iface), tostring(locale)))
+    add(string.format("  unit=%s combat=%s class=%s hasHoTs=%s group=%s raid=%s guid=%s key=%s recentCast=%s",
         tostring(target), tostring(combatNow), fmtVal(cls), tostring(Spells.PlayerHasCombatHoTs()),
-        fmtVal(rawGuid), tostring(unitMemoKey(target)), castStr))
+        tostring(inGrp), tostring(inRd), fmtVal(rawGuid), tostring(unitMemoKey(target)), castStr))
+    add(string.format("  Settings: showHoTs=%s maxHoTs=%s hotSize=%s countdown=%s pwsInBuffs=%s showSolo=%s | LastBlocked=%s",
+        tostring(vdCfg and vdCfg.showHoTs), tostring(vdCfg and vdCfg.maxHoTs),
+        tostring(vdCfg and vdCfg.hotIconSize), tostring(vdCfg and vdCfg.showHoTCountdown),
+        tostring(vdCfg and vdCfg.buffFlags and vdCfg.buffFlags.pws == true),
+        tostring(vdCfg and vdCfg.showSolo),
+        blocked and (tostring(blocked.event) .. " " .. tostring(blocked.func)) or "none"))
+
     local st = Auras._auraContainerStatus
-    ns.Print(string.format("  AuraContainer: avail=%s addGroup=%s max=%s cand=%s layout=%s",
-        tostring(st.available), tostring(st.addGroup), tostring(st.maxCount), tostring(st.candFilter), tostring(st.layout)))
+    add(string.format("  AuraContainer: avail=%s addGroup=%s max=%s cand=%s layout=%s err=%s",
+        tostring(st.available), tostring(st.addGroup), tostring(st.maxCount),
+        tostring(st.candFilter), tostring(st.layout), tostring(st.err or "none")))
+
+    local Frames = ns.VuhDeux and ns.VuhDeux.Frames
+    if Frames and Frames.liveButtons then
+        add("  LiveButtons (" .. #Frames.liveButtons .. "):")
+        for i = 1, math.min(8, #Frames.liveButtons) do
+            local btn = Frames.liveButtons[i]
+            local ac = btn and btn._hotContainer
+            if ac then
+                local okCnt, gCnt = false, nil
+                if ac.GetAuraGroupFrameCount then
+                    okCnt, gCnt = pcall(ac.GetAuraGroupFrameCount, ac, "hots")
+                end
+                local visChildren, secretChildren = 0, 0
+                if okCnt and not ns.IsSecret(gCnt) and type(gCnt) == "number" and ac.GetAuraGroupFrame then
+                    for j = 1, gCnt do
+                        local okF, ab = pcall(ac.GetAuraGroupFrame, ac, "hots", j)
+                        if okF and ab and not ns.IsSecret(ab) and ab.IsShown then
+                            local okS, shown = pcall(ab.IsShown, ab)
+                            if okS then
+                                if ns.IsSecret(shown) then
+                                    secretChildren = secretChildren + 1
+                                elseif shown then
+                                    visChildren = visChildren + 1
+                                end
+                            end
+                        end
+                    end
+                end
+                local okSh, acShown = false, nil
+                if ac.IsShown then okSh, acShown = pcall(ac.IsShown, ac) end
+                local okEn, acEn = false, nil
+                if ac.IsEnabled then okEn, acEn = pcall(ac.IsEnabled, ac) end
+                local okGrpEn, grpEn = false, nil
+                if ac.IsAuraGroupEnabled then okGrpEn, grpEn = pcall(ac.IsAuraGroupEnabled, ac, "hots") end
+                local visStr = secretChildren > 0
+                    and string.format("vis=%d,secret=%d", visChildren, secretChildren)
+                    or string.format("vis=%d", visChildren)
+                add(string.format("    [%d] btnUnit=%s acUnit=%s acShown=%s acEn=%s grpEn=%s frames=%s(%s)",
+                    i, tostring(btn._unit), tostring(ac._vdUnit),
+                    okSh and fmtVal(acShown) or "err",
+                    okEn and fmtVal(acEn) or "?",
+                    okGrpEn and fmtVal(grpEn) or "?",
+                    okCnt and fmtVal(gCnt) or "?",
+                    visStr))
+            else
+                add(string.format("    [%d] btnUnit=%s ac=nil unsupported=%s",
+                    i, tostring(btn and btn._unit), tostring(btn and btn.__hotContainerUnsupported)))
+            end
+        end
+    end
+
+    -- List active HELPFUL|PLAYER spell IDs when readable (out of combat) and check HoT whitelist membership.
+    local hotSet = Spells.BuildHoTSpellIDSet and Spells.BuildHoTSpellIDSet(vdCfg) or {}
+    local activePlr = Auras.Fetch(target, "HELPFUL|PLAYER", 40)
+    if #activePlr > 0 then
+        add("  Active HELPFUL|PLAYER (" .. #activePlr .. "):")
+        for i = 1, #activePlr do
+            local a = activePlr[i]
+            if a and not ns.IsSecret(a) then
+                local sid = a.spellId
+                local safeSid = (sid ~= nil and not ns.IsSecret(sid)) and sid or nil
+                add(string.format("    spellId=%s name=%s dur=%s inHoTWhitelist=%s",
+                    fmtVal(sid), fmtVal(a.name), fmtVal(a.duration),
+                    tostring(safeSid ~= nil and hotSet[safeSid] == true)))
+            else
+                add("    aura=" .. fmtVal(a))
+            end
+        end
+    end
 
     local memo = getUnitMemo(unitHotMemo, target)
     local rawLines = probeRawAuraAPIs(target, next(memo))
     for i = 1, #rawLines do
-        ns.Print("  " .. rawLines[i])
+        add("  " .. rawLines[i])
     end
 
-    ns.Print(string.format("  Recent UpdateHoTs transitions (%d stored; live=%s):", #hotDebugLog, tostring(Auras.hotDebugLive)))
+    add(string.format("  Recent UpdateHoTs transitions (%d stored; live=%s):", #hotDebugLog, tostring(Auras.hotDebugLive)))
     for i = 1, #hotDebugLog do
         local e = hotDebugLog[i]
-        ns.Print("  [" .. i .. "] " .. e.summary)
+        add("  [" .. i .. "] " .. e.summary)
         for j = 1, #e.details do
-            ns.Print("      " .. e.details[j])
+            add("      " .. e.details[j])
         end
     end
+
+    if ns.ShowCopyDialog then
+        ns.ShowCopyDialog("Mansaber VuhDeux — HoT Debug Report", lines)
+    end
+    return lines
 end
 
 function Auras.DumpAuraContainerProbe()
+    local lines = {}
+    local function add(msg)
+        lines[#lines + 1] = msg
+        ns.Print(msg)
+    end
+
     if C_AddOns and C_AddOns.LoadAddOn then
         pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
         pcall(C_AddOns.LoadAddOn, "Blizzard_APIDocumentationGenerated")
     end
 
     local ok, f = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
-    ns.Print("ACProbe CreateFrame(CustomAuraContainerTemplate): ok=" .. tostring(ok))
+    add("ACProbe CreateFrame(CustomAuraContainerTemplate): ok=" .. tostring(ok))
     if not ok or not f then
-        ns.Print("  err=" .. tostring(f))
-        return
+        add("  err=" .. tostring(f))
+        if ns.ShowCopyDialog then
+            ns.ShowCopyDialog("Mansaber VuhDeux — AuraContainer Probe", lines)
+        end
+        return lines
     end
 
     local mtMethods, ownMethods = {}, {}
@@ -1019,9 +1129,9 @@ function Auras.DumpAuraContainerProbe()
     end
     table.sort(mtMethods)
     table.sort(ownMethods)
-    ns.Print("  MT methods (" .. #mtMethods .. "): " .. table.concat(mtMethods, ", "))
+    add("  MT methods (" .. #mtMethods .. "): " .. table.concat(mtMethods, ", "))
     if #ownMethods > 0 then
-        ns.Print("  Own methods (" .. #ownMethods .. "): " .. table.concat(ownMethods, ", "))
+        add("  Own methods (" .. #ownMethods .. "): " .. table.concat(ownMethods, ", "))
     end
 
     -- Check AuraButton frame type methods if available
@@ -1038,9 +1148,9 @@ function Auras.DumpAuraContainerProbe()
             end
         end
         table.sort(bMethods)
-        ns.Print("  AuraButton MT (" .. #bMethods .. "): " .. table.concat(bMethods, ", "))
+        add("  AuraButton MT (" .. #bMethods .. "): " .. table.concat(bMethods, ", "))
     else
-        ns.Print("  AuraButton CreateFrame: ok=" .. tostring(okB) .. " " .. tostring(b))
+        add("  AuraButton CreateFrame: ok=" .. tostring(okB) .. " " .. tostring(b))
     end
 
     -- Print AuraContainerUtil functions
@@ -1049,7 +1159,7 @@ function Auras.DumpAuraContainerProbe()
         for _, sys in ipairs(apiDoc.systems) do
             local sName = sys and sys.Name or ""
             if sName == "AuraContainerUtil" and sys.Functions then
-                ns.Print("  AuraContainerUtil funcs (" .. #sys.Functions .. "):")
+                add("  AuraContainerUtil funcs (" .. #sys.Functions .. "):")
                 for _, fn in ipairs(sys.Functions) do
                     local args = {}
                     if fn.Arguments then
@@ -1057,7 +1167,7 @@ function Auras.DumpAuraContainerProbe()
                             args[#args + 1] = tostring(a.Name) .. ":" .. tostring(a.Type)
                         end
                     end
-                    ns.Print("    " .. tostring(fn.Name) .. "(" .. table.concat(args, ", ") .. ")")
+                    add("    " .. tostring(fn.Name) .. "(" .. table.concat(args, ", ") .. ")")
                 end
             end
         end
@@ -1074,7 +1184,7 @@ function Auras.DumpAuraContainerProbe()
             end
         end
         table.sort(fns)
-        ns.Print("  " .. label .. " own fns (" .. #fns .. "): " .. table.concat(fns, ", "))
+        add("  " .. label .. " own fns (" .. #fns .. "): " .. table.concat(fns, ", "))
     end
 
     local ok1, err1 = pcall(f.AddAuraGroup, f, "test1", "HELPFUL|PLAYER", {
@@ -1083,7 +1193,7 @@ function Auras.DumpAuraContainerProbe()
             seenBtn = seenBtn or btn
         end,
     })
-    ns.Print("  AddAuraGroup(key, filter, opts): ok=" .. tostring(ok1) .. " err=" .. tostring(err1))
+    add("  AddAuraGroup(key, filter, opts): ok=" .. tostring(ok1) .. " err=" .. tostring(err1))
 
     if not ok1 then
         local ok2, err2 = pcall(f.AddAuraGroup, f, "test2", {
@@ -1093,23 +1203,27 @@ function Auras.DumpAuraContainerProbe()
                 seenBtn = seenBtn or btn
             end,
         })
-        ns.Print("  AddAuraGroup(key, opts): ok=" .. tostring(ok2) .. " err=" .. tostring(err2))
+        add("  AddAuraGroup(key, opts): ok=" .. tostring(ok2) .. " err=" .. tostring(err2))
     end
 
     local okU, errU = pcall(f.SetUnit, f, "player")
     local okE, errE = pcall(f.SetEnabled, f, true)
     local okUp, errUp = pcall(f.UpdateAllAuras, f)
-    ns.Print(string.format("  SetUnit=%s(%s) SetEnabled=%s(%s) UpdateAll=%s(%s)",
+    add(string.format("  SetUnit=%s(%s) SetEnabled=%s(%s) UpdateAll=%s(%s)",
         tostring(okU), tostring(errU), tostring(okE), tostring(errE), tostring(okUp), tostring(errUp)))
 
     local grpKey = ok1 and "test1" or "test2"
     local okC, cnt = pcall(f.GetAuraGroupFrameCount, f, grpKey)
     local okF, gf1 = pcall(f.GetAuraGroupFrame, f, grpKey, 1)
-    ns.Print(string.format("  GroupFrameCount(%s)=%s(%s) Frame1=%s(%s)",
+    add(string.format("  GroupFrameCount(%s)=%s(%s) Frame1=%s(%s)",
         grpKey, tostring(okC), tostring(cnt), tostring(okF), tostring(gf1 ~= nil)))
     inspectBtn(seenBtn or gf1, "CustomAuraButton")
     if f.SetEnabled then pcall(f.SetEnabled, f, false) end
     f:Hide()
+    if ns.ShowCopyDialog then
+        ns.ShowCopyDialog("Mansaber VuhDeux — AuraContainer Probe", lines)
+    end
+    return lines
 end
 
 local function findMatchingGroup(auraName, groups)

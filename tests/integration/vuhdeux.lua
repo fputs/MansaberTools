@@ -2160,6 +2160,50 @@ do
     ns.db.vuhdeux.showHoTs = false
     ns.VuhDeux.Auras.ConfigureHoTContainer(tankBtn, ns.db.vuhdeux)
     assert(not ac:IsShown() and not ac._enabled)
+
+    -- Re-enable and verify copy-popup diagnostic commands (hotdebug, probe, acprobe)
+    ns.db.vuhdeux.showHoTs = true
+    ns.db.vuhdeux.buffFlags.pws = false
+    ns.VuhDeux.Auras.ConfigureHoTContainer(tankBtn, ns.db.vuhdeux)
+    H.unitAuras["player"] = {
+        { auraInstanceID = 5001, spellId = 774, name = "Rejuvenation", icon = 136081, duration = 12, expirationTime = H.clock + 10,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+        { auraInstanceID = 5002, spellId = 1126, name = "Mark of the Wild", icon = 136078, duration = 1800, expirationTime = H.clock + 1700,
+            filters = { ["HELPFUL"] = true, ["HELPFUL|PLAYER"] = true } },
+    }
+
+    SlashCmdList.MANSABER("vd hotdebug")
+    assert(ns.CopyDialog and ns.CopyDialog:IsShown(), "/mansaber vd hotdebug opens copy dialog")
+    local hotTxt = ns.CopyDialog.editBox:GetText()
+    assert(hotTxt:find("VuhDeux HoT Debug | Addon=v", 1, true), "hotdebug includes addon version")
+    assert(hotTxt:find("Settings: showHoTs=true maxHoTs=4", 1, true), "hotdebug includes HoT settings")
+    assert(hotTxt:find("AuraContainer: avail=true", 1, true), "hotdebug includes AuraContainer status")
+    assert(hotTxt:find("btnUnit=party1", 1, true), "hotdebug lists live button AuraContainer state")
+    assert(hotTxt:find("spellId=774 name=Rejuvenation", 1, true) and hotTxt:find("inHoTWhitelist=true", 1, true),
+        "hotdebug reports active spellId and HoT whitelist match")
+    assert(hotTxt:find("spellId=1126 name=Mark of the Wild", 1, true) and hotTxt:find("inHoTWhitelist=false", 1, true),
+        "hotdebug reports non-HoT spellId whitelist exclusion")
+
+    -- Secret return values from AuraContainer / CustomAuraButton (Forever 16001) must never error in hotdebug
+    local origAbIsShown = ab.IsShown
+    local origAcIsShown = ac.IsShown
+    ab.IsShown = function() return H.secret(true) end
+    ac.IsShown = function() return H.secret(true) end
+    SlashCmdList.MANSABER("vd hotdebug")
+    assert(ns.CopyDialog:IsShown() and ns.CopyDialog.editBox:GetText():find("secret=1", 1, true),
+        "hotdebug handles secret CustomAuraButton:IsShown() cleanly without Lua error")
+    ab.IsShown = origAbIsShown
+    ac.IsShown = origAcIsShown
+
+    SlashCmdList.MANSABER("vd probe")
+    assert(ns.CopyDialog:IsShown() and ns.CopyDialog.editBox:GetText():find("VuhDeux API Probe", 1, true),
+        "/mansaber vd probe opens copy dialog with API probe")
+
+    SlashCmdList.MANSABER("vd acprobe")
+    assert(ns.CopyDialog:IsShown() and ns.CopyDialog.editBox:GetText():find("ACProbe CreateFrame", 1, true),
+        "/mansaber vd acprobe opens copy dialog with AuraContainer probe")
+
+    ns.HideCopyDialog()
     assert(#H.errors == 0)
 end
 

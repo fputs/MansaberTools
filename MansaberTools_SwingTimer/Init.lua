@@ -370,8 +370,12 @@ local function swingCmd(_, _, option)
         ns.Print("Swing Timer reset to center of screen (208x14).")
         return
     elseif option == "probe" then
-        for _, line in ipairs(ST.Tracker:Probe()) do
+        local lines = ST.Tracker:Probe()
+        for _, line in ipairs(lines) do
             ns.Print(line)
+        end
+        if ns.ShowCopyDialog then
+            ns.ShowCopyDialog("Mansaber Swing Timer — API Probe", lines)
         end
         return
     elseif option == "settings" or option == "config" then

@@ -1173,6 +1173,9 @@ function Frames:RunAPIProbe()
         add("  Last Party/Raid UNIT_SPELLCAST_SUCCEEDED: none seen yet (cast a spell in party/raid combat and re-run /mansaber vuhdeux probe)")
     end
 
+    if ns.ShowCopyDialog then
+        ns.ShowCopyDialog("Mansaber VuhDeux — API Probe", lines)
+    end
     return lines
 end
 

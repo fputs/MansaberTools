@@ -490,22 +490,25 @@ local VUHDEUX_SETTINGS = {
 
 -- === Slash Commands & Diagnostics ===
 
-local function vuhdeuxCmd(_, _, option, arg)
-    if option == "" or option == "status" then
+local function vuhdeuxCmd(_, _, option)
+    local sub, arg = (option or ""):match("^(%S*)%s*(.*)$")
+    sub = sub or ""
+    arg = arg or ""
+    if sub == "" or sub == "status" then
         ns.Print("Mansaber VuhDeux: " .. Frames:Describe())
         return
-    elseif option == "unlock" or option == "preview" or option == "debug" or option == "test" then
+    elseif sub == "unlock" or sub == "preview" or sub == "debug" or sub == "test" then
         local count = tonumber(arg)
         if Frames:SetPreview(true, count) then
             ns.Print("Mansaber VuhDeux preview active (" .. tostring(Frames.preview.count) .. "). Drag anywhere on the grid or bar to move; click Done or run /mansaber vuhdeux lock when finished.")
         end
         return
-    elseif option == "lock" or option == "hide" then
+    elseif sub == "lock" or sub == "hide" then
         Frames:SetPreview(false)
         Frames:SetUnlocked(false)
         ns.Print("Mansaber VuhDeux locked.")
         return
-    elseif option == "solo" then
+    elseif sub == "solo" then
         if InCombatLockdown and InCombatLockdown() then
             ns.Print("Cannot change Mansaber VuhDeux solo visibility during combat.")
             return
@@ -522,43 +525,30 @@ local function vuhdeuxCmd(_, _, option, arg)
         applyChange()
         ns.Print("Mansaber VuhDeux solo play: " .. (c.showSolo and "ON (shown solo)" or "OFF (hidden solo)") .. ".")
         return
-    elseif option == "probe" or option == "api" then
+    elseif sub == "probe" or sub == "api" then
         Frames:RunAPIProbe()
         return
-    elseif option == "acprobe" or option == "ac" then
+    elseif sub == "acprobe" or sub == "ac" then
         local Auras = ns.VuhDeux and ns.VuhDeux.Auras
         if Auras and Auras.DumpAuraContainerProbe then
             Auras.DumpAuraContainerProbe()
         end
         return
-    elseif option == "hotdebug" or option == "hots" or option == "hotlog" then
-        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
-        if Auras and Auras.DumpHoTDebug then
-            Auras.DumpHoTDebug(arg ~= "" and arg or nil)
-        end
-        return
-    elseif option:match("^hotdebug%s+on$") or option:match("^hots%s+on$") then
+    elseif sub == "hotdebug" or sub == "hots" or sub == "hotlog" then
         local Auras = ns.VuhDeux and ns.VuhDeux.Auras
         if Auras then
-            Auras.hotDebugLive = true
-            ns.Print("VuhDeux live HoT debug: ON (printing every combat/count change). Use /mansaber vd hotdebug to dump history.")
+            if arg == "on" then
+                Auras.hotDebugLive = true
+                ns.Print("VuhDeux live HoT debug: ON (printing every combat/count change). Use /mansaber vd hotdebug to dump history.")
+            elseif arg == "off" then
+                Auras.hotDebugLive = false
+                ns.Print("VuhDeux live HoT debug: OFF.")
+            elseif Auras.DumpHoTDebug then
+                Auras.DumpHoTDebug(arg ~= "" and arg or nil)
+            end
         end
         return
-    elseif option:match("^hotdebug%s+off$") or option:match("^hots%s+off$") then
-        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
-        if Auras then
-            Auras.hotDebugLive = false
-            ns.Print("VuhDeux live HoT debug: OFF.")
-        end
-        return
-    elseif option:match("^hotdebug%s+%S+$") then
-        local unitArg = option:match("^hotdebug%s+(%S+)$")
-        local Auras = ns.VuhDeux and ns.VuhDeux.Auras
-        if Auras and Auras.DumpHoTDebug then
-            Auras.DumpHoTDebug(unitArg)
-        end
-        return
-    elseif option == "reset" then
+    elseif sub == "reset" then
         if InCombatLockdown and InCombatLockdown() then
             ns.Print("Cannot reset Mansaber VuhDeux position during combat.")
             return
@@ -566,11 +556,11 @@ local function vuhdeuxCmd(_, _, option, arg)
         Frames:ResetPosition()
         ns.Print("Mansaber VuhDeux position reset to default.")
         return
-    elseif option == "settings" or option == "config" then
+    elseif sub == "settings" or sub == "config" then
         if ns.SettingsUI then ns.SettingsUI:Show("vuhdeux") end
         return
     end
-    ns.Print("Use /mansaber vuhdeux [on/off, unlock [5|10|20|40], lock, solo [on/off], probe, reset, settings, status].")
+    ns.Print("Use /mansaber vuhdeux [on/off, unlock [5|10|20|40], lock, solo [on/off], probe, hotdebug [on/off/unit], reset, settings, status].")
 end
 
 ns:RegisterModuleAlias("vuhdeux", "vuhdeux")

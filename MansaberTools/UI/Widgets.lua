@@ -720,3 +720,159 @@ function ns.BuildReorderList(state, parent, width, opts)
     panel:Show()
     return panel, totalH
 end
+
+-- === Shared Scrollable Copy / Export Dialog ===
+
+local copyDialog
+
+local function selectAllCopyText(f)
+    if not f or not f.editBox then return end
+    if f.editBox.SetFocus then f.editBox:SetFocus() end
+    if f.editBox.HighlightText then f.editBox:HighlightText() end
+end
+
+local function ensureCopyDialog()
+    if copyDialog then return copyDialog end
+
+    local W, H = 640, 410
+    local f = ns.CreateWindow("MansaberToolsCopyDialog", W, H, {
+        strata = "FULLSCREEN_DIALOG",
+        chrome = "compact",
+    })
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    if UISpecialFrames then
+        table.insert(UISpecialFrames, "MansaberToolsCopyDialog")
+    end
+
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -12)
+    title:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -12)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(false)
+    f.title = title
+
+    local closeX = ns.CreateSmallButton(f, 22, 22, "X")
+    closeX:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -10)
+    closeX:SetScript("OnClick", function()
+        if f.editBox and f.editBox.ClearFocus then f.editBox:ClearFocus() end
+        f:Hide()
+    end)
+
+    local subtitle = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    subtitle:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -34)
+    subtitle:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -34)
+    subtitle:SetJustifyH("LEFT")
+    subtitle:SetWordWrap(false)
+    f.subtitle = subtitle
+
+    local boxPanel = ns.CreatePanelBox(f, ns.Palette.rail, ns.Palette.subtleBorder)
+    boxPanel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -54)
+    boxPanel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 44)
+
+    local scroll = CreateFrame("ScrollFrame", "MansaberToolsCopyDialogScroll", boxPanel, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", boxPanel, "TOPLEFT", 8, -8)
+    scroll:SetPoint("BOTTOMRIGHT", boxPanel, "BOTTOMRIGHT", -28, 8)
+    f.scroll = scroll
+
+    local eb = CreateFrame("EditBox", "MansaberToolsCopyDialogEditBox", scroll)
+    eb:SetMultiLine(true)
+    eb:SetAutoFocus(false)
+    eb:SetFontObject("GameFontHighlightSmall")
+    eb:SetWidth(W - 64)
+    eb:SetHeight(H - 120)
+    if eb.SetMaxLetters then eb:SetMaxLetters(0) end
+    eb:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+        f:Hide()
+    end)
+    eb:SetScript("OnTextChanged", function(self, isUserInput)
+        if isUserInput and f._rawText ~= nil then
+            self:SetText(f._rawText)
+            if self.HighlightText then self:HighlightText() end
+        end
+    end)
+    if scroll.SetScrollChild then
+        scroll:SetScrollChild(eb)
+    end
+    f.editBox = eb
+
+    local statusText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    statusText:SetPoint("LEFT", f, "BOTTOMLEFT", 14, 22)
+    statusText:SetPoint("RIGHT", f, "BOTTOMRIGHT", -246, 22)
+    statusText:SetJustifyH("LEFT")
+    statusText:SetWordWrap(false)
+    f.statusText = statusText
+
+    local copyBtn = ns.CreateSmallButton(f, 146, 24, "Select All (Ctrl+C)")
+    copyBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -94, 10)
+    copyBtn:SetScript("OnClick", function()
+        -- Never call Blizzard's protected CopyToClipboard() from addon code
+        -- (it triggers ADDON_ACTION_BLOCKED). Focus + highlight for instant Ctrl+C instead.
+        selectAllCopyText(f)
+        f.statusText:SetText(ns.Hex.brand .. "All text selected — press Ctrl+C (Cmd+C on Mac) to copy.|r")
+    end)
+    f.copyBtn = copyBtn
+
+    local closeBtn = ns.CreateSmallButton(f, 76, 24, "Close")
+    closeBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 10)
+    closeBtn:SetScript("OnClick", function()
+        if eb.ClearFocus then eb:ClearFocus() end
+        f:Hide()
+    end)
+    f.closeBtn = closeBtn
+
+    f:HookScript("OnHide", function()
+        if eb.ClearFocus then eb:ClearFocus() end
+    end)
+
+    if ns.Controller and ns.Controller.TrackWindow then
+        ns.Controller:TrackWindow(f)
+    end
+
+    copyDialog = f
+    ns.CopyDialog = f
+    return f
+end
+
+function ns.ShowCopyDialog(title, linesOrText, subtitle)
+    local f = ensureCopyDialog()
+    local raw
+    if type(linesOrText) == "table" then
+        local clean = {}
+        for i = 1, #linesOrText do
+            clean[i] = ns.StripFormatting and ns.StripFormatting(linesOrText[i]) or tostring(linesOrText[i])
+        end
+        raw = table.concat(clean, "\n")
+    else
+        raw = ns.StripFormatting and ns.StripFormatting(linesOrText or "") or tostring(linesOrText or "")
+    end
+
+    f._rawText = raw
+    f.title:SetText(title or "Mansaber Tools — Copy Report")
+    f.subtitle:SetText(subtitle or "Press Ctrl+C (Cmd+C on Mac) to copy the selected text, then paste it into chat/Discord. Esc closes.")
+    f.statusText:SetText(ns.Hex.muted .. "All text selected — press Ctrl+C to copy.|r")
+    f.editBox:SetText(raw)
+    if f.scroll and f.scroll.SetVerticalScroll then
+        f.scroll:SetVerticalScroll(0)
+    end
+    f:Show()
+    -- Defer EditBox focus & highlight to the next frame so we never steal focus from
+    -- ChatFrame1EditBox while a slash command is still running (which would prevent WoW
+    -- from clearing the typed slash command from the chat input box).
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            if f:IsShown() then
+                selectAllCopyText(f)
+            end
+        end)
+    else
+        selectAllCopyText(f)
+    end
+    return f
+end
+
+function ns.HideCopyDialog()
+    if copyDialog then
+        copyDialog:Hide()
+    end
+end

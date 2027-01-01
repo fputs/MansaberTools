@@ -335,4 +335,57 @@ do
     assert(#H.errors == 0, H.errors[1])
 end
 
+-- 8. Shared Copy Dialog: diag & swing probe pop up copyable report, singleton reuse, edit protection, clipboard & close
+do
+    local n = H.load()
+    assert(n.CopyDialog == nil, "CopyDialog is created lazily")
+
+    -- /mansaber diag opens the copy dialog with stripped plain text & version header
+    SlashCmdList.MANSABER("diag")
+    local dlg = n.CopyDialog
+    assert(dlg and dlg:IsShown(), "/mansaber diag opens MansaberToolsCopyDialog")
+    local txt = dlg.editBox:GetText()
+    assert(txt:find("Mansaber Tools v", 1, true), "diag copy text includes version header")
+    assert(txt:find("Last blocked action this session:", 1, true), "diag copy text includes Last blocked action")
+    assert(not txt:find("|cff", 1, true), "diag copy text strips WoW color escapes")
+    assert(H.focus ~= dlg.editBox, "ShowCopyDialog must not steal focus synchronously during slash command")
+    H.advance(0)
+    assert(H.focus == dlg.editBox, "next-frame timer focuses the EditBox for instant Ctrl+C")
+
+    -- User typing/backspacing inside the EditBox is reverted to the raw report
+    dlg.editBox:SetText("accidental delete")
+    dlg.editBox:GetScript("OnTextChanged")(dlg.editBox, true)
+    assert(dlg.editBox:GetText() == txt, "OnTextChanged(isUserInput=true) restores report text")
+
+    -- Select All button highlights & never invokes protected _G.CopyToClipboard (which triggers ADDON_ACTION_BLOCKED)
+    local origCopy = _G.CopyToClipboard
+    local calledProtected = false
+    _G.CopyToClipboard = function() calledProtected = true; return true end
+    click(dlg.copyBtn)
+    assert(not calledProtected, "Select All button must never call protected CopyToClipboard")
+    assert(H.focus == dlg.editBox)
+    assert(dlg.statusText:GetText():find("Ctrl%+C"), "status tells user to press Ctrl+C")
+    _G.CopyToClipboard = origCopy
+
+    -- Escape inside EditBox clears focus and hides the dialog
+    dlg.editBox:GetScript("OnEscapePressed")(dlg.editBox)
+    assert(not dlg:IsShown() and H.focus == nil, "Escape closes copy dialog and clears focus")
+
+    -- /mansaber swing probe reuses the same singleton dialog (zero frame leaks)
+    local framesBefore = #H.frames
+    SlashCmdList.MANSABER("swing probe")
+    assert(n.CopyDialog == dlg and dlg:IsShown(), "/mansaber swing probe reuses singleton copy dialog")
+    assert(#H.frames == framesBefore, "reopening copy dialog creates zero new WoW frames")
+    assert(dlg.editBox:GetText():find("SwingTimer Probe |", 1, true))
+
+    -- HideCopyDialog and Close button both close cleanly
+    click(dlg.closeBtn)
+    assert(not dlg:IsShown())
+    n.ShowCopyDialog("Test Title", { "line1", "|cff00ff00line2|r" })
+    assert(dlg:IsShown() and dlg.editBox:GetText() == "line1\nline2")
+    n.HideCopyDialog()
+    assert(not dlg:IsShown())
+    assert(#H.errors == 0, H.errors[1])
+end
+
 print("Modular suite, standalone addons, Core purity, and Shared Settings passed")
