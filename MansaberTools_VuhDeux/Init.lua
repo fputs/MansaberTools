@@ -369,7 +369,8 @@ local VUHDEUX_SETTINGS = {
             vdToggle("showRaidMarks", "Show raid target markers",
                 "Display Skull, Cross, Moon, Square, etc. on group members.", "vuhdeux raid mark skull cross target icon"),
             vdToggle("showHealPrediction", "Show incoming heals & absorbs",
-                "Render incoming heal and shield overlays when values are readable.", "vuhdeux incoming heal prediction absorb shield"),
+                "Show a green bar for your incoming heal (lighter green when it will overheal) and shield overlays.",
+                "vuhdeux incoming heal prediction overheal green bar absorb shield"),
             {
                 type = "number",
                 key = "vuhdeux.outOfRangePct",

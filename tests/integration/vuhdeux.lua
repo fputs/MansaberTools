@@ -1656,4 +1656,149 @@ do
     assert(#H.errors == 0)
 end
 
+-- === 15. Player incoming heal bar + lighter-green overheal shading (non-secret, secret combat, fallback & preview) ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 5
+        H.units["party1"] = {
+            first = "Thorin", last = "Stone", class = "WARRIOR", role = "TANK",
+            hp = 50, maxHP = 100, myIncHeal = 25, otherIncHeal = 40,
+        }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local UF = ns.VuhDeux.UnitFrame
+    local tankBtn = H.spawnHeaderUnit(F.partyHeader, 1, "party1")
+    F:ApplyLayout()
+
+    local normCol = UF.HEAL_COLOR_NORMAL
+    local overCol = UF.HEAL_COLOR_OVERHEAL
+    assert(overCol[2] > normCol[2] and overCol[1] > normCol[1] and overCol[3] > normCol[3],
+        "overheal shade must be a noticeably lighter green than normal heal shade")
+    eq(tankBtn.healthBar._clipsChildren, true, "healthBar clips incoming heal bars inside frame bounds")
+    eq(tankBtn.healPred._points[1].relTo, tankBtn.healthBar:GetStatusBarTexture(), "healPred anchors to healthBar fill edge")
+    eq(tankBtn.healPred._points[1].relPoint, "TOPRIGHT")
+
+    -- 1. Non-secret heal that fits (50 + 25 = 75 <= 100): normal green, even when another healer casts 40.
+    assert(tankBtn.healPred:IsShown(), "your incoming heal bar shown")
+    eq(tankBtn.healPred:GetValue(), 25, "shows exact amount your heal will put on target")
+    eq(tankBtn.healPred._barColor[1], normCol[1])
+    eq(tankBtn.healPred._barColor[2], normCol[2])
+    eq(tankBtn.healPred._barColor[3], normCol[3])
+    eq(tankBtn._isOverhealing, false)
+    assert(not tankBtn.healPredOverheal:IsShown(), "overheal layer hidden when your heal does not overheal")
+    assert(not tankBtn.healPredOverhealEdge:IsShown(), "overheal edge hidden when not overhealing")
+
+    -- 2. Exact heal (50 + 50 == 100): still not an overheal.
+    H.units["party1"].myIncHeal = 50
+    H.fire("UNIT_HEAL_PREDICTION", "party1")
+    assert(tankBtn.healPred:IsShown())
+    eq(tankBtn.healPred:GetValue(), 50)
+    eq(tankBtn._isOverhealing, false)
+    eq(tankBtn.healPred._barColor[2], normCol[2], "exact fill stays normal green")
+
+    -- 3. Overhealing (80 + 35 = 115 > 100): clamped to missing 20 HP and turns lighter green!
+    H.units["party1"].hp = 80
+    H.units["party1"].myIncHeal = 35
+    H.fire("UNIT_HEALTH", "party1")
+    assert(tankBtn.healPred:IsShown())
+    eq(tankBtn.healPred:GetValue(), 20, "clamped to remaining 20 missing HP")
+    eq(tankBtn._isOverhealing, true)
+    eq(tankBtn.healPred._barColor[1], overCol[1])
+    eq(tankBtn.healPred._barColor[2], overCol[2])
+    eq(tankBtn.healPred._barColor[3], overCol[3])
+    assert(tankBtn.healPredOverheal:IsShown() and tankBtn.healPredOverheal:GetAlpha() == 1,
+        "overheal layer active in lighter green")
+    assert(not tankBtn.healPredOverhealEdge:IsShown(), "no extra edge strip needed when 20% missing gap is wide")
+
+    -- 4. Mid-cast damage drops HP to 60 (60 + 35 = 95 <= 100): dynamically switches back to normal green!
+    H.units["party1"].hp = 60
+    H.fire("UNIT_HEALTH", "party1")
+    eq(tankBtn.healPred:GetValue(), 35)
+    eq(tankBtn._isOverhealing, false)
+    eq(tankBtn.healPred._barColor[2], normCol[2], "switches back to normal green when target takes damage")
+
+    -- 5. Full-HP overheal (100 + 35 > 100): shows lighter-green right-edge strip so overheal is still visible.
+    H.units["party1"].hp = 100
+    H.units["party1"].myIncHeal = 35
+    H.fire("UNIT_HEALTH", "party1")
+    eq(tankBtn._isOverhealing, true)
+    assert(not tankBtn.healPred:IsShown(), "no missing HP gap at 100% HP")
+    assert(tankBtn.healPredOverhealEdge:IsShown() and tankBtn.healPredOverhealEdge:GetAlpha() == 1,
+        "full-HP overheal shows lighter-green right-edge indicator")
+
+    -- 6. Cast cancelled / finished via UNIT_SPELLCAST_STOP on player (with another healer still casting): hides cleanly.
+    H.units["party1"].myIncHeal = 0
+    H.units["party1"].otherIncHeal = 60
+    H.fire("UNIT_SPELLCAST_STOP", "player")
+    assert(not tankBtn.healPred:IsShown(), "hidden when you are not healing")
+    assert(not tankBtn.healPredOverheal:IsShown())
+    assert(not tankBtn.healPredOverhealEdge:IsShown(), "other healer must not light up your overheal bar")
+
+    -- 7. Disabled via showHealPrediction = false or dead unit: stays hidden.
+    H.units["party1"].hp = 50
+    H.units["party1"].myIncHeal = 30
+    ns.db.vuhdeux.showHealPrediction = false
+    H.fire("UNIT_HEAL_PREDICTION", "party1")
+    assert(not tankBtn.healPred:IsShown(), "hidden when showHealPrediction is off")
+    ns.db.vuhdeux.showHealPrediction = true
+    H.units["party1"].dead = true
+    H.fire("UNIT_HEALTH", "party1")
+    assert(not tankBtn.healPred:IsShown(), "hidden when target is dead")
+    H.units["party1"].dead = false
+
+    -- 8. Combat secret values WITH UnitHealPredictionCalculator (Forever 16001 / Midnight 12.0).
+    H.setCombat(true)
+    H.units["party1"].hp = H.secret(50)
+    H.units["party1"].maxHP = H.secret(100)
+    H.units["party1"].myIncHeal = H.secret(25)
+    H.units["party1"].otherIncHeal = H.secret(0)
+    H.fire("UNIT_HEAL_PREDICTION", "party1")
+    assert(#H.errors == 0, "zero Lua errors on secret incoming heal (normal)")
+    assert(tankBtn.healPred:IsShown(), "secret incoming heal bar renders via C-side StatusBar")
+    eq(tankBtn.healPredOverheal._alphaFromBool, true, "overheal alpha driven via secret-safe SetAlphaFromBoolean")
+    eq(tankBtn.healPredOverheal:GetAlpha(), 0, "non-overhealing secret heal keeps overheal alpha at 0")
+
+    H.units["party1"].hp = H.secret(80)
+    H.units["party1"].myIncHeal = H.secret(35)
+    H.fire("UNIT_HEALTH", "party1")
+    assert(#H.errors == 0, "zero Lua errors on secret overheal")
+    assert(tankBtn.healPred:IsShown())
+    assert(tankBtn.healPredOverheal:IsShown())
+    eq(tankBtn.healPredOverheal:GetAlpha(), 1, "overhealing secret heal turns lighter green (alpha 1)")
+    eq(tankBtn.healPredOverhealEdge:GetAlpha(), 1, "overheal edge active on secret overheal")
+
+    -- 9. Combat secret fallback WITHOUT UnitHealPredictionCalculator: still renders green bar with zero errors.
+    local savedCreateCalc = _G.CreateUnitHealPredictionCalculator
+    _G.CreateUnitHealPredictionCalculator = nil
+    UF:ResetHealPredictionCalculator()
+    H.fire("UNIT_HEAL_PREDICTION", "party1")
+    assert(#H.errors == 0, "zero Lua errors when calculator API is absent in combat")
+    assert(tankBtn.healPred:IsShown(), "fallback StatusBar still renders secret player heal")
+    assert(not tankBtn.healPredOverheal:IsShown())
+    _G.CreateUnitHealPredictionCalculator = savedCreateCalc
+    UF:ResetHealPredictionCalculator()
+    H.setCombat(false)
+
+    -- 10. Preview mode displays both normal green (Thorin) and lighter green overheal (Vex), and respects toggle.
+    assert(F:SetPreview(true, 5))
+    local p1 = F.previewButtons[1] -- Thorin: 72% HP + 18% heal = 90% (normal green)
+    local p2 = F.previewButtons[2] -- Lyra: no heal
+    local p4 = F.previewButtons[4] -- Vex: 83% HP + 25% heal = 108% (lighter green overheal)
+    assert(p1.healPred:IsShown() and p1._isOverhealing == false, "preview shows normal green heal on Thorin")
+    eq(p1.healPred:GetValue(), 18)
+    eq(p1.healPred._barColor[2], normCol[2])
+    assert(not p2.healPred:IsShown(), "preview hides heal bar when sample has no incoming heal")
+    assert(p4.healPred:IsShown() and p4._isOverhealing == true, "preview shows lighter-green overheal on Vex")
+    eq(p4.healPred:GetValue(), 17)
+    eq(p4.healPred._barColor[2], overCol[2])
+
+    ns.db.vuhdeux.showHealPrediction = false
+    F:RenderPreview()
+    assert(not p1.healPred:IsShown() and not p4.healPred:IsShown(), "disabling showHealPrediction hides preview bars")
+    ns.db.vuhdeux.showHealPrediction = true
+    F:SetPreview(false)
+    assert(#H.errors == 0)
+end
+
 print("vuhdeux integration: PASS")

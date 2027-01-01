@@ -46,6 +46,7 @@ read_globals = {
     "PlayerFrame", "PlayerFrame_GetManaBar", "PlayerFrame_ToPlayerArt", "PlayerFrame_ToVehicleArt",
     "TextureKitConstants", "CurveConstants", "UNIT_FRAME_SHOW_HEALTH_ONLY",
     "UnitThreatSituation", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "GetRaidTargetIndex",
+    "CreateUnitHealPredictionCalculator", "UnitGetDetailedHealPrediction",
     "GetRaidRosterInfo", "GetSpecialization", "GetSpecializationInfo", "PowerBarColor",
     "DebuffTypeColor", "CompactPartyFrame", "CompactRaidFrameManager", "CompactRaidFrameContainer",
     "PartyFrame", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",

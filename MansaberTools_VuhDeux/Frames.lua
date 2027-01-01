@@ -32,7 +32,7 @@ local BLIZZ_FRAMES = {
 }
 
 local PREVIEW_SAMPLE_UNITS = {
-    { name = "Thorin", class = "WARRIOR", role = "TANK", hp = 0.72, mana = 0.40, powerType = 1, mark = 6, aggro = true,
+    { name = "Thorin", class = "WARRIOR", role = "TANK", hp = 0.72, myHeal = 0.18, mana = 0.40, powerType = 1, mark = 6, aggro = true,
         hots = { { icon = 136081, rem = 11.4, dur = 15, stacks = 1 }, { icon = 136085, rem = 4.2, dur = 21, stacks = 1 } },
         buffs = { { key = "motw", icon = 136078 } },
         defs = { { icon = 132362, rem = 8.0, dur = 12, kind = "personal" }, { icon = 135964, rem = 9.5, dur = 10, kind = "external" } },
@@ -50,7 +50,7 @@ local PREVIEW_SAMPLE_UNITS = {
         defs = {},
         debuffs = { { icon = 136139, rem = 6.2, dur = 10, dispel = "Curse", dispellable = true } },
     },
-    { name = "Vex", class = "ROGUE", role = "DAMAGER", hp = 0.83, mana = 0.90, powerType = 3,
+    { name = "Vex", class = "ROGUE", role = "DAMAGER", hp = 0.83, myHeal = 0.25, mana = 0.90, powerType = 3,
         hots = {},
         buffs = { { key = "motw", icon = 136078 } },
         defs = { { icon = 136205, rem = 5.0, dur = 10, kind = "personal" } },
@@ -551,6 +551,17 @@ function Frames:RefreshAllLiveUnits()
     end
 end
 
+function Frames:RefreshAllHealth()
+    if not ns.Enabled("vuhdeux") or self.preview.active then return end
+    local c = cfg()
+    for i = 1, #self.liveButtons do
+        local btn = self.liveButtons[i]
+        if btn and btn._unit then
+            UnitFrame:UpdateHealth(btn, btn._unit, c)
+        end
+    end
+end
+
 function Frames:RefreshAllAuras(forceCombat)
     local c = cfg()
     local combat = forceCombat ~= nil and forceCombat or inCombatNow()
@@ -767,7 +778,8 @@ local function renderPreviewCell(cell, sample, idx, c, now)
     cell.nameText:SetText(label)
 
     cell.healthBar:SetMinMaxValues(0, 100)
-    cell.healthBar:SetValue(sample.dead and 0 or math.floor(sample.hp * 100))
+    local hpVal = sample.dead and 0 or math.floor(sample.hp * 100)
+    cell.healthBar:SetValue(hpVal)
 
     local r, g, b = 0.28, 0.28, 0.32
     if not sample.dead then
@@ -779,6 +791,12 @@ local function renderPreviewCell(cell, sample, idx, c, now)
         end
     end
     cell.healthBar:SetStatusBarColor(r, g, b, 1)
+
+    local healVal = (not sample.dead and sample.myHeal) and math.floor(sample.myHeal * 100) or 0
+    UnitFrame:ApplyHealPredictionValues(cell, hpVal, 100, healVal, c.showHealPrediction ~= false)
+    if cell.absorbBar then
+        cell.absorbBar:Hide()
+    end
 
     if sample.dead then
         cell.statusText:SetText("|cffe57373DEAD|r")
@@ -1093,6 +1111,11 @@ function Frames:RunAPIProbe()
 
     local hp = UnitHealth and UnitHealth("player")
     local sampleUnit = (isInRaidNow() and "raid1") or (isInGroupNow() and "party1") or "player"
+    local rawMyHeal = UnitGetIncomingHeals and UnitGetIncomingHeals(sampleUnit, "player") or nil
+    add(string.format("  HealPred: UnitGetIncomingHeals=%s CalcAPI=%s MyHealSecret=%s",
+        tostring(_G.UnitGetIncomingHeals ~= nil),
+        tostring(_G.CreateUnitHealPredictionCalculator ~= nil and _G.UnitGetDetailedHealPrediction ~= nil),
+        tostring(ns.IsSecret(rawMyHeal))))
     local hotList = Auras.Fetch(sampleUnit, "HELPFUL|PLAYER|RAID_IN_COMBAT", 4)
     local defList = Auras.Fetch(sampleUnit, "HELPFUL|BIG_DEFENSIVE", 4)
     local extList = Auras.Fetch(sampleUnit, "HELPFUL|EXTERNAL_DEFENSIVE", 4)
@@ -1198,11 +1221,22 @@ local function onEvent(_, event, arg1, _, arg3)
                 secret = sec,
                 spellID = sec and "<secret>" or tostring(arg3),
             }
+        elseif u == "player" and ns.ready and ns.Enabled("vuhdeux") then
+            Frames:RefreshAllHealth()
         end
         return
     end
 
     if not ns.ready or not ns.Enabled("vuhdeux") then return end
+
+    if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_STOP"
+        or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED"
+        or event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if ns.SafeString(arg1) == "player" then
+            Frames:RefreshAllHealth()
+        end
+        return
+    end
 
     if event == "PLAYER_REGEN_DISABLED" then
         if Frames.preview.active then
@@ -1291,6 +1325,9 @@ local EVENTS = {
     "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED",
     "UNIT_CONNECTION", "UNIT_NAME_UPDATE", "UNIT_FLAGS",
     "UNIT_THREAT_SITUATION_UPDATE",
+    "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP",
+    "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
     "UNIT_SPELLCAST_SUCCEEDED",
     "PLAYER_TARGET_CHANGED", "RAID_TARGET_UPDATE", "PLAYER_ROLES_ASSIGNED",
     "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",

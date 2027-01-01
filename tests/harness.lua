@@ -184,6 +184,7 @@ local function installGlobals()
         if k == "SetCooldown" then return function(self, start, dur) self._cdStart, self._cdDur, self._cdObj = start, dur, nil end end
         if k == "SetCooldownFromDurationObject" then return function(self, obj) self._cdObj = obj end end
         if k == "Clear" then return function(self) self._cdStart, self._cdDur, self._cdObj = nil, nil, nil end end
+        if k == "SetClipsChildren" then return function(self, v) self._clipsChildren = v == true end end
         if k == "SetAlphaFromBoolean" then return function(self, cond, tAlpha, fAlpha)
             local val = cond
             if type(cond) == "table" and getmetatable(cond) == SecretMT then val = cond._v end
@@ -549,9 +550,93 @@ local function installGlobals()
         local d = H.units[u]
         return d and d.raidMark or nil
     end
-    _G.UnitGetIncomingHeals = function(u)
+    local function unwrapSecret(v)
+        if type(v) == "table" and getmetatable(v) == SecretMT then
+            return v._v, true
+        end
+        return v, false
+    end
+
+    _G.UnitGetIncomingHeals = function(u, healer)
         local d = H.units[u]
-        return d and d.incHeal or 0
+        if not d then return 0 end
+        if healer == "player" then
+            if d.myIncHeal ~= nil then return d.myIncHeal end
+            return d.incHeal or 0
+        end
+        if d.myIncHeal ~= nil or d.otherIncHeal ~= nil then
+            local mVal, mSec = unwrapSecret(d.myIncHeal or 0)
+            local oVal, oSec = unwrapSecret(d.otherIncHeal or 0)
+            local total = (type(mVal) == "number" and mVal or 0) + (type(oVal) == "number" and oVal or 0)
+            return (mSec or oSec) and H.secret(total) or total
+        end
+        return d.incHeal or 0
+    end
+    _G.CreateUnitHealPredictionCalculator = function()
+        local calc = {
+            _overflow = 1.0,
+            _clampMode = 0,
+            _maxHP = 100,
+            _curHP = 100,
+            _allHeal = 0,
+            _playerHeal = 0,
+            _otherHeal = 0,
+            _clamped = false,
+        }
+        function calc:ResetPredictedValues()
+            self._allHeal, self._playerHeal, self._otherHeal, self._clamped = 0, 0, 0, false
+        end
+        function calc:SetIncomingHealOverflowPercent(pct)
+            self._overflow = pct
+        end
+        function calc:SetIncomingHealClampMode(mode)
+            self._clampMode = mode
+        end
+        function calc:GetMaximumHealth()
+            return self._maxHP
+        end
+        function calc:GetCurrentHealth()
+            return self._curHP
+        end
+        function calc:GetIncomingHeals()
+            return self._allHeal, self._playerHeal, self._otherHeal, self._clamped
+        end
+        return calc
+    end
+    _G.UnitGetDetailedHealPrediction = function(u, healer, calc)
+        if not calc then return end
+        local d = H.units[u]
+        local rawHP = (d and d.hp ~= nil) and d.hp or 100
+        local rawMax = (d and d.maxHP ~= nil) and d.maxHP or 100
+        local rawMy = 0
+        if d then
+            if healer == "player" then
+                rawMy = (d.myIncHeal ~= nil) and d.myIncHeal or (d.incHeal or 0)
+            else
+                rawMy = d.incHeal or 0
+            end
+        end
+        local rawOther = (d and d.otherIncHeal ~= nil) and d.otherIncHeal or 0
+
+        local hpVal, hpSec = unwrapSecret(rawHP)
+        local maxVal, maxSec = unwrapSecret(rawMax)
+        local myVal, mySec = unwrapSecret(rawMy)
+        local othVal, othSec = unwrapSecret(rawOther)
+        local isSec = hpSec or maxSec or mySec or othSec
+
+        local cap = math.max(0, (maxVal * (calc._overflow or 1.0)) - hpVal)
+        local totalRaw = myVal + othVal
+        local clamped = totalRaw > cap and totalRaw > 0
+        local effAll = math.min(cap, totalRaw)
+        local effMy = math.min(cap, myVal)
+        local effOth = math.min(math.max(0, cap - effMy), othVal)
+
+        calc._maxHP = rawMax
+        calc._curHP = rawHP
+        calc._allHeal = isSec and H.secret(effAll) or effAll
+        calc._playerHeal = isSec and H.secret(effMy) or effMy
+        calc._otherHeal = isSec and H.secret(effOth) or effOth
+        calc._clamped = isSec and H.secret(clamped) or clamped
     end
     _G.UnitGetTotalAbsorbs = function(u)
         local d = H.units[u]

@@ -14,6 +14,70 @@ local BORDER_BACKDROP = {
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
 
+-- Incoming heal bar colors: rich green when heal fits, lighter green when overhealing.
+UnitFrame.HEAL_COLOR_NORMAL = { 0.12, 0.64, 0.26, 0.90 }
+UnitFrame.HEAL_COLOR_OVERHEAL = { 0.56, 0.96, 0.66, 0.98 }
+local OVERHEAL_EDGE_WIDTH = 4
+
+local healPredictionCalc = nil
+
+local function getHealPredictionCalculator()
+    if healPredictionCalc == false then
+        return nil
+    end
+    if healPredictionCalc ~= nil then
+        return healPredictionCalc
+    end
+    if not (CreateUnitHealPredictionCalculator and UnitGetDetailedHealPrediction) then
+        healPredictionCalc = false
+        return nil
+    end
+    local ok, calc = pcall(CreateUnitHealPredictionCalculator)
+    if not ok or not calc then
+        healPredictionCalc = false
+        return nil
+    end
+    if calc.SetIncomingHealOverflowPercent then
+        pcall(calc.SetIncomingHealOverflowPercent, calc, 1.0)
+    end
+    if calc.SetIncomingHealClampMode and Enum and Enum.UnitIncomingHealClampMode then
+        local clampMode = Enum.UnitIncomingHealClampMode.MissingHealth
+        if clampMode ~= nil then
+            pcall(calc.SetIncomingHealClampMode, calc, clampMode)
+        end
+    end
+    healPredictionCalc = calc
+    return calc
+end
+
+function UnitFrame:ResetHealPredictionCalculator()
+    healPredictionCalc = nil
+end
+
+local function hideHealPrediction(btn)
+    if btn.healPred then
+        btn.healPred:SetValue(0)
+        btn.healPred:Hide()
+    end
+    if btn.healPredOverheal then
+        btn.healPredOverheal:SetValue(0)
+        btn.healPredOverheal:SetAlpha(0)
+        btn.healPredOverheal:Hide()
+    end
+    if btn.healPredOverhealEdge then
+        btn.healPredOverhealEdge:SetValue(0)
+        btn.healPredOverhealEdge:SetAlpha(0)
+        btn.healPredOverhealEdge:Hide()
+    end
+    btn._isOverhealing = false
+end
+
+local function syncHealBarWidth(btn, barW)
+    if type(barW) ~= "number" or barW <= 0 then return end
+    if btn.healPred then btn.healPred:SetWidth(barW) end
+    if btn.healPredOverheal then btn.healPredOverheal:SetWidth(barW) end
+end
+
 local RAID_MARK_COORDS = {
     [1] = { 0.00, 0.25, 0.00, 0.25 }, -- Star
     [2] = { 0.25, 0.50, 0.00, 0.25 }, -- Circle
@@ -194,14 +258,19 @@ function UnitFrame:InitButton(btn, isPreview)
     bg:SetBackdropBorderColor(0.18, 0.22, 0.28, 1)
     btn.bg = bg
 
-    -- Health bar
+    -- Health bar (clips incoming heal prediction bars cleanly inside the frame bounds)
     local healthBar = CreateFrame("StatusBar", nil, btn)
     healthBar:SetFrameLevel(baseLevel + 1)
     healthBar:SetStatusBarTexture(BAR_TEX)
     healthBar:SetMinMaxValues(0, 1)
     healthBar:SetValue(1)
     healthBar:SetStatusBarColor(0.24, 0.68, 0.36, 1)
+    if healthBar.SetClipsChildren then
+        healthBar:SetClipsChildren(true)
+    end
     btn.healthBar = healthBar
+
+    local healthTex = healthBar.GetStatusBarTexture and healthBar:GetStatusBarTexture() or nil
 
     -- Subtle dispel highlight tint over health bar
     local dispelTint = healthBar:CreateTexture(nil, "OVERLAY")
@@ -210,11 +279,68 @@ function UnitFrame:InitButton(btn, isPreview)
     dispelTint:Hide()
     btn.dispelTint = dispelTint
 
-    -- Incoming heal & absorb overlays (non-secret visual enhancement)
-    local healPred = healthBar:CreateTexture(nil, "ARTWORK")
-    healPred:SetColorTexture(0.22, 0.92, 0.45, 0.42)
+    -- Your incoming heal bar (normal green; anchored to healthBar's fill edge so secret
+    -- combat health/heal values render natively on the C-side without Lua arithmetic)
+    local healNormal = UnitFrame.HEAL_COLOR_NORMAL
+    local healOver = UnitFrame.HEAL_COLOR_OVERHEAL
+
+    local healPred = CreateFrame("StatusBar", nil, healthBar)
+    healPred:SetFrameLevel(baseLevel + 2)
+    healPred:SetStatusBarTexture(BAR_TEX)
+    healPred:SetMinMaxValues(0, 1)
+    healPred:SetValue(0)
+    healPred:SetStatusBarColor(healNormal[1], healNormal[2], healNormal[3], healNormal[4])
+    if healthTex then
+        healPred:SetPoint("TOPLEFT", healthTex, "TOPRIGHT", 0, 0)
+        healPred:SetPoint("BOTTOMLEFT", healthTex, "BOTTOMRIGHT", 0, 0)
+    else
+        healPred:SetPoint("TOPLEFT", healthBar, "TOPLEFT", 0, 0)
+        healPred:SetPoint("BOTTOMLEFT", healthBar, "BOTTOMLEFT", 0, 0)
+    end
+    healPred:SetWidth(118)
     healPred:Hide()
     btn.healPred = healPred
+
+    -- Lighter-green overheal layer aligned identically over healPred (driven via
+    -- SetAlphaFromBoolean for secret combat values or direct alpha for non-secret values)
+    local healPredOverheal = CreateFrame("StatusBar", nil, healthBar)
+    healPredOverheal:SetFrameLevel(baseLevel + 3)
+    healPredOverheal:SetStatusBarTexture(BAR_TEX)
+    healPredOverheal:SetMinMaxValues(0, 1)
+    healPredOverheal:SetValue(0)
+    healPredOverheal:SetStatusBarColor(healOver[1], healOver[2], healOver[3], healOver[4])
+    if healthTex then
+        healPredOverheal:SetPoint("TOPLEFT", healthTex, "TOPRIGHT", 0, 0)
+        healPredOverheal:SetPoint("BOTTOMLEFT", healthTex, "BOTTOMRIGHT", 0, 0)
+    else
+        healPredOverheal:SetPoint("TOPLEFT", healthBar, "TOPLEFT", 0, 0)
+        healPredOverheal:SetPoint("BOTTOMLEFT", healthBar, "BOTTOMLEFT", 0, 0)
+    end
+    healPredOverheal:SetWidth(118)
+    healPredOverheal:SetAlpha(0)
+    healPredOverheal:Hide()
+    btn.healPredOverheal = healPredOverheal
+
+    -- Right-edge lighter-green strip so overhealing a full-HP target stays visible
+    -- (min=0, max=1, value=playerHeal collapses to 0px whenever YOU are not healing)
+    local healPredOverhealEdge = CreateFrame("StatusBar", nil, healthBar)
+    healPredOverhealEdge:SetFrameLevel(baseLevel + 3)
+    healPredOverhealEdge:SetStatusBarTexture(BAR_TEX)
+    healPredOverhealEdge:SetMinMaxValues(0, 1)
+    healPredOverhealEdge:SetValue(0)
+    healPredOverhealEdge:SetStatusBarColor(healOver[1], healOver[2], healOver[3], healOver[4])
+    healPredOverhealEdge:SetPoint("TOPRIGHT", healthBar, "TOPRIGHT", 0, 0)
+    healPredOverhealEdge:SetPoint("BOTTOMRIGHT", healthBar, "BOTTOMRIGHT", 0, 0)
+    healPredOverhealEdge:SetWidth(OVERHEAL_EDGE_WIDTH)
+    healPredOverhealEdge:SetAlpha(0)
+    healPredOverhealEdge:Hide()
+    btn.healPredOverhealEdge = healPredOverhealEdge
+
+    if healthBar.HookScript then
+        healthBar:HookScript("OnSizeChanged", function(_, width)
+            syncHealBarWidth(btn, width)
+        end)
+    end
 
     local absorbBar = healthBar:CreateTexture(nil, "ARTWORK")
     absorbBar:SetColorTexture(0.32, 0.84, 1.00, 0.42)
@@ -419,7 +545,179 @@ function UnitFrame:ApplyStyle(btn, w, h, c)
     else
         btn.powerBar:Hide()
     end
+    syncHealBarWidth(btn, math.max(1, (w or 120) - 2))
     self:LayoutAuraSlots(btn, c, showPower)
+end
+
+-- Apply non-secret player incoming heal bar (used by both live OOC updates and Preview).
+function UnitFrame:ApplyHealPredictionValues(btn, hp, maxHP, myHeal, showPred)
+    if not btn or not btn.healPred then return end
+    if not showPred or type(hp) ~= "number" or type(maxHP) ~= "number" or maxHP <= 0
+        or type(myHeal) ~= "number" or myHeal <= 0 then
+        hideHealPrediction(btn)
+        return
+    end
+
+    local barW = (btn.healthBar and btn.healthBar.GetWidth and btn.healthBar:GetWidth()) or 0
+    if barW <= 0 then
+        local bw = (btn.GetWidth and btn:GetWidth()) or 0
+        barW = bw > 2 and (bw - 2) or 118
+    end
+    syncHealBarWidth(btn, barW)
+
+    local missingHP = math.max(0, maxHP - hp)
+    local effectiveHeal = math.min(missingHP, myHeal)
+    local isOverheal = (hp + myHeal) > maxHP
+    local col = isOverheal and UnitFrame.HEAL_COLOR_OVERHEAL or UnitFrame.HEAL_COLOR_NORMAL
+    btn._isOverhealing = isOverheal
+
+    btn.healPred:SetMinMaxValues(0, maxHP)
+    btn.healPred:SetValue(effectiveHeal)
+    btn.healPred:SetStatusBarColor(col[1], col[2], col[3], col[4])
+    if effectiveHeal > 0 then
+        btn.healPred:Show()
+    else
+        btn.healPred:Hide()
+    end
+
+    if btn.healPredOverheal then
+        btn.healPredOverheal:SetMinMaxValues(0, maxHP)
+        btn.healPredOverheal:SetValue(effectiveHeal)
+        if isOverheal and effectiveHeal > 0 then
+            btn.healPredOverheal:SetAlpha(1)
+            btn.healPredOverheal:Show()
+        else
+            btn.healPredOverheal:SetAlpha(0)
+            btn.healPredOverheal:Hide()
+        end
+    end
+
+    if btn.healPredOverhealEdge then
+        -- Show crisp right-edge lighter-green strip when overhealing at or very near 100% HP
+        -- where the missing-health gap is narrower than OVERHEAL_EDGE_WIDTH.
+        local effPx = (effectiveHeal / maxHP) * barW
+        if isOverheal and effPx < OVERHEAL_EDGE_WIDTH then
+            btn.healPredOverhealEdge:SetMinMaxValues(0, 1)
+            btn.healPredOverhealEdge:SetValue(1)
+            btn.healPredOverhealEdge:SetAlpha(1)
+            btn.healPredOverhealEdge:Show()
+        else
+            btn.healPredOverhealEdge:SetValue(0)
+            btn.healPredOverhealEdge:SetAlpha(0)
+            btn.healPredOverhealEdge:Hide()
+        end
+    end
+end
+
+local function updateSecretHealPrediction(btn, unit, maxHP, rawMyHeal)
+    local barW = (btn.healthBar and btn.healthBar.GetWidth and btn.healthBar:GetWidth()) or 0
+    if barW <= 0 then
+        local bw = (btn.GetWidth and btn:GetWidth()) or 0
+        barW = bw > 2 and (bw - 2) or 118
+    end
+    syncHealBarWidth(btn, barW)
+
+    local healNormal = UnitFrame.HEAL_COLOR_NORMAL
+    local calc = getHealPredictionCalculator()
+    if calc then
+        if calc.ResetPredictedValues then
+            pcall(calc.ResetPredictedValues, calc)
+        end
+        local okPred = pcall(UnitGetDetailedHealPrediction, unit, "player", calc)
+        if okPred and calc.GetIncomingHeals then
+            local okInc, _, playerHeal, _, healClamped = pcall(calc.GetIncomingHeals, calc)
+            if okInc and playerHeal ~= nil then
+                local calcMax = maxHP
+                if calc.GetMaximumHealth then
+                    local okMax, m = pcall(calc.GetMaximumHealth, calc)
+                    if okMax and m ~= nil then
+                        calcMax = m
+                    end
+                end
+
+                btn.healPred:SetMinMaxValues(0, calcMax)
+                btn.healPred:SetValue(playerHeal)
+                btn.healPred:SetStatusBarColor(healNormal[1], healNormal[2], healNormal[3], healNormal[4])
+                btn.healPred:Show()
+
+                local overhealHandled = false
+                if btn.healPredOverheal and healClamped ~= nil then
+                    btn.healPredOverheal:SetMinMaxValues(0, calcMax)
+                    btn.healPredOverheal:SetValue(playerHeal)
+                    if not ns.IsSecret(healClamped) then
+                        local isOver = healClamped == true
+                        btn._isOverhealing = isOver
+                        btn.healPredOverheal:SetAlpha(isOver and 1 or 0)
+                        btn.healPredOverheal:Show()
+                        overhealHandled = true
+                    elseif btn.healPredOverheal.SetAlphaFromBoolean then
+                        local okA = pcall(btn.healPredOverheal.SetAlphaFromBoolean, btn.healPredOverheal, healClamped, 1, 0)
+                        if okA then
+                            btn.healPredOverheal:Show()
+                            overhealHandled = true
+                        end
+                    end
+                    if not overhealHandled then
+                        btn.healPredOverheal:SetValue(0)
+                        btn.healPredOverheal:SetAlpha(0)
+                        btn.healPredOverheal:Hide()
+                    end
+                elseif btn.healPredOverheal then
+                    btn.healPredOverheal:SetValue(0)
+                    btn.healPredOverheal:SetAlpha(0)
+                    btn.healPredOverheal:Hide()
+                end
+
+                if btn.healPredOverhealEdge and healClamped ~= nil then
+                    btn.healPredOverhealEdge:SetMinMaxValues(0, 1)
+                    btn.healPredOverhealEdge:SetValue(playerHeal)
+                    if not ns.IsSecret(healClamped) then
+                        btn.healPredOverhealEdge:SetAlpha(healClamped == true and 1 or 0)
+                        btn.healPredOverhealEdge:Show()
+                    elseif btn.healPredOverhealEdge.SetAlphaFromBoolean then
+                        local okE = pcall(btn.healPredOverhealEdge.SetAlphaFromBoolean, btn.healPredOverhealEdge, healClamped, 1, 0)
+                        if okE then
+                            btn.healPredOverhealEdge:Show()
+                        else
+                            btn.healPredOverhealEdge:SetAlpha(0)
+                            btn.healPredOverhealEdge:Hide()
+                        end
+                    else
+                        btn.healPredOverhealEdge:SetAlpha(0)
+                        btn.healPredOverhealEdge:Hide()
+                    end
+                elseif btn.healPredOverhealEdge then
+                    btn.healPredOverhealEdge:SetValue(0)
+                    btn.healPredOverhealEdge:SetAlpha(0)
+                    btn.healPredOverhealEdge:Hide()
+                end
+                return
+            end
+        end
+    end
+
+    -- Fallback when UnitHealPredictionCalculator is unavailable: still render your
+    -- incoming heal natively via C-side StatusBar without arithmetic on secret values.
+    if rawMyHeal ~= nil then
+        btn.healPred:SetMinMaxValues(0, maxHP)
+        btn.healPred:SetValue(rawMyHeal)
+        btn.healPred:SetStatusBarColor(healNormal[1], healNormal[2], healNormal[3], healNormal[4])
+        btn.healPred:Show()
+    else
+        btn.healPred:SetValue(0)
+        btn.healPred:Hide()
+    end
+    if btn.healPredOverheal then
+        btn.healPredOverheal:SetValue(0)
+        btn.healPredOverheal:SetAlpha(0)
+        btn.healPredOverheal:Hide()
+    end
+    if btn.healPredOverhealEdge then
+        btn.healPredOverhealEdge:SetValue(0)
+        btn.healPredOverhealEdge:SetAlpha(0)
+        btn.healPredOverhealEdge:Hide()
+    end
+    btn._isOverhealing = false
 end
 
 function UnitFrame:UpdateHealth(btn, unit, c)
@@ -454,53 +752,51 @@ function UnitFrame:UpdateHealth(btn, unit, c)
     end
     btn.healthBar:SetStatusBarColor(r, g, b, 1)
 
-    -- Incoming heal & absorb prediction overlays (only when values are non-secret)
+    -- Incoming heal (yours) & absorb prediction overlays
     local showPred = c and c.showHealPrediction ~= false
-    if showPred and not dead and not offline
-        and not ns.IsSecret(hp) and not ns.IsSecret(maxHP)
-        and type(hp) == "number" and type(maxHP) == "number" and maxHP > 0 then
-        local barW = btn.healthBar:GetWidth() or 90
-        local inc = UnitGetIncomingHeals and ns.Read(UnitGetIncomingHeals, unit) or 0
-        local abs = UnitGetTotalAbsorbs and ns.Read(UnitGetTotalAbsorbs, unit) or 0
-        local curRatio = math.max(0, math.min(1, hp / maxHP))
+    if showPred and not dead and not offline then
+        local rawMyHeal = UnitGetIncomingHeals and UnitGetIncomingHeals(unit, "player") or nil
+        local hpReadable = not ns.IsSecret(hp) and not ns.IsSecret(maxHP)
+            and type(hp) == "number" and type(maxHP) == "number" and maxHP > 0
+        local healReadable = (rawMyHeal == nil)
+            or (not ns.IsSecret(rawMyHeal) and type(rawMyHeal) == "number")
 
-        if type(inc) == "number" and inc > 0 then
-            local incRatio = math.min(1 - curRatio, inc / maxHP)
-            if incRatio > 0.005 then
-                btn.healPred:ClearAllPoints()
-                btn.healPred:SetPoint("TOPLEFT", btn.healthBar, "TOPLEFT", barW * curRatio, 0)
-                btn.healPred:SetPoint("BOTTOMLEFT", btn.healthBar, "BOTTOMLEFT", barW * curRatio, 0)
-                btn.healPred:SetWidth(math.max(2, barW * incRatio))
-                btn.healPred:Show()
-            else
-                btn.healPred:Hide()
-            end
+        if hpReadable and healReadable then
+            self:ApplyHealPredictionValues(btn, hp, maxHP, rawMyHeal or 0, true)
         else
-            btn.healPred:Hide()
+            updateSecretHealPrediction(btn, unit, maxHP, rawMyHeal)
         end
 
-        if type(abs) == "number" and abs > 0 then
-            local absRatio = math.min(1, abs / maxHP)
-            local startX = math.min(barW, barW * math.min(1, curRatio))
-            local availW = math.max(2, math.min(barW - startX, barW * absRatio))
-            if availW <= 2 then
-                -- Full HP with shield: draw crisp absorb overlay anchored to right edge
-                btn.absorbBar:ClearAllPoints()
-                btn.absorbBar:SetPoint("TOPRIGHT", btn.healthBar, "TOPRIGHT", 0, 0)
-                btn.absorbBar:SetPoint("BOTTOMRIGHT", btn.healthBar, "BOTTOMRIGHT", 0, 0)
-                btn.absorbBar:SetWidth(math.max(3, math.min(barW * 0.35, barW * absRatio)))
+        if hpReadable then
+            local barW = btn.healthBar:GetWidth() or 90
+            local abs = UnitGetTotalAbsorbs and ns.Read(UnitGetTotalAbsorbs, unit) or 0
+            local curRatio = math.max(0, math.min(1, hp / maxHP))
+
+            if type(abs) == "number" and abs > 0 then
+                local absRatio = math.min(1, abs / maxHP)
+                local startX = math.min(barW, barW * math.min(1, curRatio))
+                local availW = math.max(2, math.min(barW - startX, barW * absRatio))
+                if availW <= 2 then
+                    -- Full HP with shield: draw crisp absorb overlay anchored to right edge
+                    btn.absorbBar:ClearAllPoints()
+                    btn.absorbBar:SetPoint("TOPRIGHT", btn.healthBar, "TOPRIGHT", 0, 0)
+                    btn.absorbBar:SetPoint("BOTTOMRIGHT", btn.healthBar, "BOTTOMRIGHT", 0, 0)
+                    btn.absorbBar:SetWidth(math.max(3, math.min(barW * 0.35, barW * absRatio)))
+                else
+                    btn.absorbBar:ClearAllPoints()
+                    btn.absorbBar:SetPoint("TOPLEFT", btn.healthBar, "TOPLEFT", startX, 0)
+                    btn.absorbBar:SetPoint("BOTTOMLEFT", btn.healthBar, "BOTTOMLEFT", startX, 0)
+                    btn.absorbBar:SetWidth(availW)
+                end
+                btn.absorbBar:Show()
             else
-                btn.absorbBar:ClearAllPoints()
-                btn.absorbBar:SetPoint("TOPLEFT", btn.healthBar, "TOPLEFT", startX, 0)
-                btn.absorbBar:SetPoint("BOTTOMLEFT", btn.healthBar, "BOTTOMLEFT", startX, 0)
-                btn.absorbBar:SetWidth(availW)
+                btn.absorbBar:Hide()
             end
-            btn.absorbBar:Show()
         else
             btn.absorbBar:Hide()
         end
     else
-        btn.healPred:Hide()
+        hideHealPrediction(btn)
         btn.absorbBar:Hide()
     end
 end
