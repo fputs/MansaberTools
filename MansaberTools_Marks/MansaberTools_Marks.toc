@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - Marks
 ## Notes: Target-only and mouseover-first raid target marking with customizable sequences for keyboard and Steam Controller.
 ## Author: fputs
-## Version: 1.10.2
+## Version: 1.10.3
 ## Dependencies: MansaberTools
 
 Marks.lua

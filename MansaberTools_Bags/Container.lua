@@ -277,7 +277,16 @@ function Window:ApplyHighlights()
             local focused = (btn == selBtn)
             local highlight = focused
             if self.hoverBag ~= nil then
-                if entry.bag == self.hoverBag then
+                local inHoverBag = (entry.bag == self.hoverBag)
+                if not inHoverBag and entry.stacks then
+                    for _, s in ipairs(entry.stacks) do
+                        if s.bag == self.hoverBag then
+                            inHoverBag = true
+                            break
+                        end
+                    end
+                end
+                if inHoverBag then
                     highlight = true
                 else
                     dim = true
@@ -864,6 +873,32 @@ function Window:SortBags()
     return ok
 end
 
+local function isBetterGroupStack(candidate, current)
+    if not current then return true end
+    local candLocked = candidate.isLocked == true
+    local curLocked = current.isLocked == true
+    if candLocked ~= curLocked then
+        return not candLocked
+    end
+    local candCount = candidate.count or 1
+    local curCount = current.count or 1
+    if candCount ~= curCount then
+        return candCount > curCount
+    end
+    if candidate.bag ~= current.bag then
+        return (candidate.bag or 0) < (current.bag or 0)
+    end
+    return (candidate.slot or 0) < (current.slot or 0)
+end
+
+local function applyActiveStack(entry, stack)
+    entry.bag = stack.bag
+    entry.slot = stack.slot
+    entry.count = stack.count or 1
+    entry.link = stack.link or entry.link
+    entry.isLocked = stack.isLocked == true
+end
+
 local function groupSectionEntries(rawItems, combine)
     if not combine then
         local out = {}
@@ -881,11 +916,16 @@ local function groupSectionEntries(rawItems, combine)
             for k, v in pairs(item) do group[k] = v end
             group.totalCount = item.count or 1
             group.stackCount = 1
+            group.stacks = { item }
             byKey[key] = group
             out[#out + 1] = group
         else
             group.totalCount = group.totalCount + (item.count or 1)
             group.stackCount = group.stackCount + 1
+            group.stacks[#group.stacks + 1] = item
+            if isBetterGroupStack(item, group) then
+                applyActiveStack(group, item)
+            end
         end
     end
     Filters.SortItems(out)
@@ -1000,9 +1040,12 @@ function Window:Rebuild()
     end
 
     local prevIdx = self.selectedIndex
-    local prevSel = prevIdx and self.activeButtons[prevIdx] and self.activeButtons[prevIdx]._entry
+    local prevBtn = prevIdx and self.activeButtons[prevIdx]
+    local prevSel = prevBtn and prevBtn._entry
     local prevBag = prevSel and prevSel.bag
     local prevSlot = prevSel and prevSel.slot
+    local prevItemId = prevSel and prevSel.itemId
+    local prevSection = prevBtn and prevBtn._sectionName
     local prevEmpty = prevSel and (prevSel.empty == true) or false
     self:ReleaseAll()
     self._gridRows = {}
@@ -1083,6 +1126,15 @@ function Window:Rebuild()
                 end
             end
         end
+        if not matchedIdx and not prevEmpty and prevItemId ~= nil then
+            for i, btn in ipairs(self.activeButtons) do
+                if btn._entry and not btn._entry.empty and btn._entry.itemId == prevItemId
+                    and (prevSection == nil or btn._sectionName == prevSection) then
+                    matchedIdx = i
+                    break
+                end
+            end
+        end
         if matchedIdx then
             self:SelectIndex(matchedIdx, true)
         elseif #self.activeButtons > 0 then
@@ -1097,14 +1149,83 @@ function Window:Rebuild()
     end
 end
 
+local function isBetterUnlockedStack(live, best, curBag, curSlot, btnBag)
+    if not best then return true end
+    local lCount = live.count or 1
+    local bCount = best.count or 1
+    if lCount ~= bCount then return lCount > bCount end
+    local lCur = (live.bag == curBag and live.slot == curSlot)
+    local bCur = (best.bag == curBag and best.slot == curSlot)
+    if lCur ~= bCur then return lCur end
+    local lSameBag = (live.bag == btnBag)
+    local bSameBag = (best.bag == btnBag)
+    if lSameBag ~= bSameBag then return lSameBag end
+    if live.bag ~= best.bag then return live.bag < best.bag end
+    return live.slot < best.slot
+end
+
 function Window:UpdateLocks()
+    local inCombat = InCombatLockdown and InCombatLockdown()
+    local needsRebuild = false
     for _, btn in ipairs(self.activeButtons) do
         local entry = btn._entry
         if entry and not entry.empty then
-            local rec = Scanner.bags[entry.bag]
-            local slot = rec and rec.slots[entry.slot]
-            IB:UpdateLock(btn, slot and slot.isLocked or false)
+            if entry.stacks and #entry.stacks > 1 then
+                local bestUnlocked = nil
+                local curBag, curSlot = entry.bag, entry.slot
+                local btnBag = btn._bagID
+                for _, s in ipairs(entry.stacks) do
+                    local rec = Scanner.bags[s.bag]
+                    local live = rec and rec.slots[s.slot]
+                    if live and live.itemId == entry.itemId then
+                        s.count = live.count
+                        s.isLocked = live.isLocked == true
+                        if not s.isLocked and isBetterUnlockedStack(live, bestUnlocked, curBag, curSlot, btnBag) then
+                            bestUnlocked = live
+                        end
+                    end
+                end
+
+                if bestUnlocked then
+                    if bestUnlocked.bag ~= btnBag then
+                        applyActiveStack(entry, bestUnlocked)
+                        if inCombat then
+                            self._dirty = true
+                            IB:UpdateLock(btn, false)
+                        else
+                            needsRebuild = true
+                        end
+                    else
+                        local slotChanged = (entry.slot ~= bestUnlocked.slot)
+                        applyActiveStack(entry, bestUnlocked)
+                        if not inCombat and btn:GetID() ~= bestUnlocked.slot then
+                            btn:SetID(bestUnlocked.slot)
+                        elseif inCombat and btn:GetID() ~= bestUnlocked.slot then
+                            self._dirty = true
+                        end
+                        IB:UpdateLock(btn, false)
+                        if slotChanged then
+                            IB:UpdateCooldown(btn)
+                            if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(btn) and GameTooltip.SetBagItem then
+                                pcall(GameTooltip.SetBagItem, GameTooltip, entry.bag, entry.slot)
+                            end
+                        end
+                    end
+                else
+                    entry.isLocked = true
+                    IB:UpdateLock(btn, true)
+                end
+            else
+                local rec = Scanner.bags[entry.bag]
+                local slot = rec and rec.slots[entry.slot]
+                local locked = slot and slot.isLocked or false
+                entry.isLocked = locked
+                IB:UpdateLock(btn, locked)
+            end
         end
+    end
+    if needsRebuild and not inCombat then
+        self:Rebuild()
     end
 end
 
@@ -1313,6 +1434,8 @@ for _, ev in ipairs({
     "BAG_UPDATE",
     "BAG_UPDATE_DELAYED",
     "ITEM_LOCK_CHANGED",
+    "TRADE_PLAYER_ITEM_CHANGED",
+    "MAIL_SEND_INFO_UPDATE",
     "BAG_UPDATE_COOLDOWN",
     "PLAYER_MONEY",
     "GET_ITEM_INFO_RECEIVED",
@@ -1367,7 +1490,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if id and Scanner.pendingItems[id] then
             scheduleRescan()
         end
-    elseif event == "ITEM_LOCK_CHANGED" then
+    elseif event == "ITEM_LOCK_CHANGED" or event == "TRADE_PLAYER_ITEM_CHANGED" or event == "MAIL_SEND_INFO_UPDATE" then
         Scanner:ScanAll(Container:GetBagIDs())
         if Container:IsShown() then
             Container:UpdateLocks()

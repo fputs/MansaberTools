@@ -4,7 +4,7 @@ _G.MansaberTools = ns
 ns.name = addonName
 do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    ns.version = (getMeta and getMeta(addonName, "Version")) or "1.10.2"
+    ns.version = (getMeta and getMeta(addonName, "Version")) or "1.10.3"
 end
 
 function ns.Print(msg)

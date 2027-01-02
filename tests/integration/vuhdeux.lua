@@ -2207,4 +2207,78 @@ do
     assert(#H.errors == 0)
 end
 
+-- === Death / Ghost -> Resurrection clears statusText cleanly ===
+do
+    local ns = H.load(nil, function()
+        H.groupSize = 2
+        H.units["player"] = { first = "Test", last = "Player", class = "DRUID", hp = 100, maxHP = 100 }
+        H.units["party1"] = { first = "Thorin", last = "Stone", class = "WARRIOR", role = "TANK", hp = 100, maxHP = 100 }
+    end, nil, { "MansaberTools_VuhDeux" })
+
+    local F = ns.VuhDeux.Frames
+    local playerBtn = H.spawnHeaderUnit(F.partyHeader, 1, "player")
+    local p1Btn = H.spawnHeaderUnit(F.partyHeader, 2, "party1")
+    F:ApplyLayout()
+
+    assert(not p1Btn.statusText:IsShown(), "alive party member has no status text")
+
+    -- 1. Party member dies -> shows DEAD
+    H.units["party1"].hp = 0
+    H.units["party1"].dead = true
+    H.fire("UNIT_HEALTH", "party1")
+    assert(p1Btn.statusText:IsShown() and p1Btn.statusText:GetText():find("DEAD", 1, true), "DEAD shown on UNIT_HEALTH")
+
+    -- 2. Party member releases spirit -> shows GHOST
+    H.units["party1"].dead = false
+    H.units["party1"].ghost = true
+    H.units["party1"].hp = 1
+    H.fire("UNIT_FLAGS", "party1")
+    assert(p1Btn.statusText:IsShown() and p1Btn.statusText:GetText():find("GHOST", 1, true), "GHOST shown when spirit released")
+
+    -- 3. Party member comes back to life with ONLY UNIT_HEALTH (no UNIT_FLAGS!) -> GHOST must clear immediately!
+    H.units["party1"].ghost = false
+    H.units["party1"].dead = false
+    H.units["party1"].hp = 50
+    H.fire("UNIT_HEALTH", "party1")
+    assert(not p1Btn.statusText:IsShown(), "GHOST text must hide when party member resurrects on UNIT_HEALTH")
+    eq(p1Btn.statusText:GetText(), "", "status text cleared on resurrection")
+
+    -- 4. Party member becomes GHOST again and resurrects via INCOMING_RESURRECT_CHANGED -> GHOST clears
+    H.units["party1"].ghost = true
+    H.units["party1"].hp = 1
+    H.fire("UNIT_FLAGS", "party1")
+    assert(p1Btn.statusText:IsShown() and p1Btn.statusText:GetText():find("GHOST", 1, true))
+    H.units["party1"].ghost = false
+    H.units["party1"].hp = 60
+    H.fire("INCOMING_RESURRECT_CHANGED", "party1")
+    assert(not p1Btn.statusText:IsShown(), "GHOST clears on INCOMING_RESURRECT_CHANGED")
+
+    -- 5. Party member becomes GHOST again and resurrects far away with NO event -> 0.25s ticker clears GHOST & restores bar color!
+    H.units["party1"].ghost = true
+    H.units["party1"].hp = 1
+    H.fire("UNIT_FLAGS", "party1")
+    assert(p1Btn.statusText:IsShown() and p1Btn.statusText:GetText():find("GHOST", 1, true))
+    local deadColor = p1Btn.healthBar._barColor
+    assert(deadColor and deadColor[1] < 0.35 and deadColor[2] < 0.35, "ghost bar is grey")
+    H.units["party1"].ghost = false
+    H.units["party1"].hp = 100
+    H.advance(0.25, true)
+    assert(not p1Btn.statusText:IsShown(), "GHOST clears on range/status ticker even if no unit event fired")
+    local aliveColor = p1Btn.healthBar._barColor
+    assert(aliveColor and (aliveColor[1] ~= deadColor[1] or aliveColor[2] ~= deadColor[2]), "alive bar color restored after ticker detects resurrection")
+
+    -- 6. Player death/release/resurrect via PLAYER_DEAD / PLAYER_UNGHOST / PLAYER_ALIVE
+    H.dead = true
+    H.fire("PLAYER_DEAD")
+    assert(playerBtn.statusText:IsShown() and playerBtn.statusText:GetText():find("DEAD", 1, true))
+    H.dead = false
+    H.units["player"].ghost = true
+    H.fire("UNIT_FLAGS", "player")
+    assert(playerBtn.statusText:IsShown() and playerBtn.statusText:GetText():find("GHOST", 1, true))
+    H.units["player"].ghost = false
+    H.fire("PLAYER_UNGHOST")
+    assert(not playerBtn.statusText:IsShown(), "player GHOST clears on PLAYER_UNGHOST")
+    assert(#H.errors == 0)
+end
+
 print("vuhdeux integration: PASS")

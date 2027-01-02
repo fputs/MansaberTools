@@ -580,6 +580,9 @@ function Frames:RefreshAllRanges()
         local btn = self.liveButtons[i]
         if btn and btn._unit then
             UnitFrame:UpdateRange(btn, btn._unit, c)
+            if UnitFrame:UpdateStatusText(btn, btn._unit) then
+                UnitFrame:UpdateHealth(btn, btn._unit, c)
+            end
         end
     end
 end
@@ -1210,9 +1213,13 @@ local function dispatchUnitEvent(event, unit)
             UnitFrame:UpdateAuras(btn, safeUnit, combat, c)
         elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
             UnitFrame:UpdateBorder(btn, safeUnit, c)
-        elseif event == "UNIT_CONNECTION" or event == "UNIT_NAME_UPDATE" or event == "UNIT_FLAGS" then
+        elseif event == "UNIT_CONNECTION" or event == "UNIT_NAME_UPDATE" or event == "UNIT_FLAGS"
+            or event == "INCOMING_RESURRECT_CHANGED" or event == "UNIT_PHASE" then
             UnitFrame:UpdateIdentity(btn, safeUnit, c)
             UnitFrame:UpdateHealth(btn, safeUnit, c)
+            if event == "UNIT_PHASE" then
+                UnitFrame:UpdateRange(btn, safeUnit, c)
+            end
         end
     end
 end
@@ -1327,6 +1334,9 @@ local function onEvent(_, event, arg1, _, arg3, arg4)
             end
         end
         return
+    elseif event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        dispatchUnitEvent("UNIT_FLAGS", "player")
+        return
     elseif event == "RAID_TARGET_UPDATE" then
         local c = cfg()
         for i = 1, #Frames.liveButtons do
@@ -1347,6 +1357,8 @@ local EVENTS = {
     "UNIT_AURA",
     "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED",
     "UNIT_CONNECTION", "UNIT_NAME_UPDATE", "UNIT_FLAGS",
+    "INCOMING_RESURRECT_CHANGED", "UNIT_PHASE",
+    "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
     "UNIT_THREAT_SITUATION_UPDATE",
     "UNIT_SPELLCAST_SENT",
     "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP",

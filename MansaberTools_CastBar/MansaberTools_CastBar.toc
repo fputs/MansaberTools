@@ -2,7 +2,7 @@
 ## Title: Mansaber Tools - Cast Bar
 ## Notes: Compact player castbar with cast time, full-queue crafting timer, Quartz-style red lag safezone, Edit Mode sizing and gamepad positioning.
 ## Author: fputs
-## Version: 1.10.2
+## Version: 1.10.3
 ## Dependencies: MansaberTools
 
 Latency.lua

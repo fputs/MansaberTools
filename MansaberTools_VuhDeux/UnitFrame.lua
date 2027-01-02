@@ -736,6 +736,8 @@ function UnitFrame:UpdateHealth(btn, unit, c)
     btn.healthBar:SetMinMaxValues(0, maxHP)
     btn.healthBar:SetValue(hp)
 
+    self:UpdateStatusText(btn, unit)
+
     local dead = (UnitIsDead and ns.Read(UnitIsDead, unit) == true)
         or (UnitIsGhost and ns.Read(UnitIsGhost, unit) == true)
         or (UnitIsDeadOrGhost and ns.Read(UnitIsDeadOrGhost, unit) == true)
@@ -888,6 +890,54 @@ function UnitFrame:ApplyRoleIcon(btn, role, c)
     icon:Show()
 end
 
+function UnitFrame:UpdateStatusText(btn, unit)
+    if not btn or not btn.statusText or not unit then return false end
+    local connected = UnitIsConnected and ns.Read(UnitIsConnected, unit)
+    local ghost = UnitIsGhost and ns.Read(UnitIsGhost, unit) == true
+    local dead = (UnitIsDead and ns.Read(UnitIsDead, unit) == true)
+        or (UnitIsDeadOrGhost and ns.Read(UnitIsDeadOrGhost, unit) == true)
+    local afk = UnitIsAFK and ns.Read(UnitIsAFK, unit) == true
+
+    local nextState = nil
+    if connected == false then
+        nextState = "OFFLINE"
+    elseif ghost then
+        nextState = "GHOST"
+    elseif dead then
+        nextState = "DEAD"
+    elseif afk then
+        nextState = "AFK"
+    end
+
+    if btn._statusState ~= nextState then
+        btn._statusState = nextState
+        if nextState == "OFFLINE" then
+            btn.statusText:SetText("|cff9e9e9eOFFLINE|r")
+            btn.statusText:Show()
+        elseif nextState == "GHOST" then
+            btn.statusText:SetText("|cffbdbdbdGHOST|r")
+            btn.statusText:Show()
+        elseif nextState == "DEAD" then
+            btn.statusText:SetText("|cffe57373DEAD|r")
+            btn.statusText:Show()
+        elseif nextState == "AFK" then
+            btn.statusText:SetText("|cffffca28AFK|r")
+            btn.statusText:Show()
+        else
+            btn.statusText:SetText("")
+            btn.statusText:Hide()
+        end
+    elseif not nextState and btn.statusText:IsShown() then
+        btn.statusText:SetText("")
+        btn.statusText:Hide()
+    end
+
+    local prevDeadOrOffline = btn._deadOrOffline == true
+    local nowDeadOrOffline = (connected == false) or ghost or dead
+    btn._deadOrOffline = nowDeadOrOffline
+    return prevDeadOrOffline ~= nowDeadOrOffline
+end
+
 function UnitFrame:UpdateIdentity(btn, unit, c)
     if not btn or not unit then return end
     local full = ns.GetUnitFullName and ns.GetUnitFullName(unit)
@@ -903,27 +953,7 @@ function UnitFrame:UpdateIdentity(btn, unit, c)
     btn.nameText:SetText(display or unit)
 
     -- Dead / Ghost / Offline / AFK text
-    local connected = UnitIsConnected and ns.Read(UnitIsConnected, unit)
-    local ghost = UnitIsGhost and ns.Read(UnitIsGhost, unit) == true
-    local dead = (UnitIsDead and ns.Read(UnitIsDead, unit) == true)
-        or (UnitIsDeadOrGhost and ns.Read(UnitIsDeadOrGhost, unit) == true)
-    local afk = UnitIsAFK and ns.Read(UnitIsAFK, unit) == true
-
-    if connected == false then
-        btn.statusText:SetText("|cff9e9e9eOFFLINE|r")
-        btn.statusText:Show()
-    elseif ghost then
-        btn.statusText:SetText("|cffbdbdbdGHOST|r")
-        btn.statusText:Show()
-    elseif dead then
-        btn.statusText:SetText("|cffe57373DEAD|r")
-        btn.statusText:Show()
-    elseif afk then
-        btn.statusText:SetText("|cffffca28AFK|r")
-        btn.statusText:Show()
-    else
-        btn.statusText:Hide()
-    end
+    self:UpdateStatusText(btn, unit)
 
     -- Role icon (Tank shield / Healer cross; DPS stays unmarked)
     local role = UnitGroupRolesAssigned and ns.Read(UnitGroupRolesAssigned, unit)

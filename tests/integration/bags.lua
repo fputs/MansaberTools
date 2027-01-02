@@ -836,4 +836,138 @@ do
     assert(#H.errors == 0, H.errors[1])
 end
 
+-- 4. Trading / locking multiple stacks inside a single combined icon (same-bag, cross-bag, unlock, controller & combat)
+do
+    local n = H.load(nil, function()
+        H.items = {
+            [14047] = { name = "Runecloth", quality = 1, class = "Trade Goods", subclass = "Cloth", classID = 7, subclassID = 5, maxStack = 20 },
+            [100] = { name = "Major Healing Potion", quality = 1, class = "Consumable", subclass = "Potion", classID = 0, subclassID = 1, maxStack = 5 },
+        }
+        H.bags = {
+            [0] = {
+                size = 16,
+                family = 0,
+                slots = {
+                    [1] = { itemID = 14047, stackCount = 7 },  -- partial stack
+                    [2] = { itemID = 14047, stackCount = 20 }, -- full stack #1 (bag 0)
+                    [3] = { itemID = 14047, stackCount = 20 }, -- full stack #2 (bag 0)
+                    [4] = { itemID = 100, stackCount = 5 },
+                },
+            },
+            [2] = {
+                size = 14,
+                family = 0,
+                name = "Traveler's Backpack",
+                slots = {
+                    [1] = { itemID = 14047, stackCount = 20 }, -- full stack #3 (bag 2)
+                },
+            },
+        }
+        local tradeFrame = CreateFrame("Frame", "TradeFrame", UIParent)
+        tradeFrame:Hide()
+    end, nil, { "MansaberTools_Bags" })
+
+    local function findRuneclothBtn()
+        for i, btn in ipairs(n.Bags.Container.activeButtons) do
+            if btn._entry and btn._entry.itemId == 14047 then
+                return btn, i
+            end
+        end
+    end
+
+    -- Open Trade -> Bags auto-opens unfocused; switch focus into Bags and select Runecloth
+    _G.TradeFrame:Show()
+    H.fire("TRADE_SHOW")
+    assert(n.Bags.Container:IsShown() and not n.Bags.Container.hasFocus)
+    n.Bags.Container:SetFocus(true, false)
+
+    local btn = findRuneclothBtn()
+    assert(btn and btn._entry.totalCount == 67 and btn._entry.stackCount == 4)
+    -- Largest unlocked stack (20) in bag 0 slot 2 is selected ahead of partial stack (7) in slot 1
+    assert(btn:GetParent():GetID() == 0 and btn:GetID() == 2)
+    assert(btn._entry.bag == 0 and btn._entry.slot == 2 and btn._entry.count == 20 and not btn._locked)
+    assert(btn._count:GetText() == "67")
+
+    -- Bag Bar hover on Bag 2 highlights combined Runecloth even while its active stack is in Bag 0
+    n.db.bags.showBagBar = true
+    n.Bags.Container:Rebuild()
+    btn = findRuneclothBtn()
+    local bag2Btn
+    for _, b in ipairs(n.Bags.Container.bagBar._buttons) do
+        if b:IsShown() and b._bag == 2 then bag2Btn = b; break end
+    end
+    assert(bag2Btn)
+    bag2Btn:GetScript("OnEnter")(bag2Btn)
+    assert(btn._bagHighlight:IsShown() and not btn._dim:IsShown())
+    bag2Btn:GetScript("OnLeave")(bag2Btn)
+    n.db.bags.showBagBar = false
+    n.Bags.Container:Rebuild()
+
+    -- Focus Runecloth with controller and verify PAD3 routes to it
+    local idx
+    btn, idx = findRuneclothBtn()
+    n.Bags.Container:SelectIndex(idx)
+    local firstBtnName = btn:GetName()
+    assert(H.routes["PAD3"] == "CLICK " .. firstBtnName .. ":RightButton")
+
+    -- Right-click #1 into Trade: bag 0 slot 2 locks -> button stays in-place on Bag 0 and advances to slot 3 (20)
+    H.bags[0].slots[2].isLocked = true
+    H.fire("ITEM_LOCK_CHANGED", 0, 2)
+    local after1 = findRuneclothBtn()
+    assert(after1 == btn, "same-bag unlocked stack should update in place without swapping frames")
+    assert(after1:GetParent():GetID() == 0 and after1:GetID() == 3)
+    assert(after1._entry.bag == 0 and after1._entry.slot == 3 and after1._entry.count == 20)
+    assert(not after1._locked and not after1._entry.isLocked)
+    assert(H.routes["PAD3"] == "CLICK " .. firstBtnName .. ":RightButton")
+
+    -- Right-click #2 into Trade: bag 0 slot 3 locks -> next full unlocked stack is bag 2 slot 1 (cross-bag!)
+    H.bags[0].slots[3].isLocked = true
+    H.fire("ITEM_LOCK_CHANGED", 0, 3)
+    local after2 = findRuneclothBtn()
+    assert(after2 and after2:GetParent():GetID() == 2 and after2:GetID() == 1)
+    assert(after2._entry.bag == 2 and after2._entry.slot == 1 and after2._entry.count == 20)
+    assert(not after2._locked and not after2._entry.isLocked)
+    assert(after2._count:GetText() == "67")
+    -- Controller selection and PAD3 route stay glued to the new Bag 2 Runecloth button!
+    assert(n.Bags.Container:GetSelectedButton() == after2)
+    assert(H.routes["PAD3"] == "CLICK " .. after2:GetName() .. ":RightButton")
+
+    -- Right-click #3 into Trade: bag 2 slot 1 locks -> falls back to partial unlocked stack (bag 0 slot 1, count 7)
+    H.bags[2].slots[1].isLocked = true
+    H.fire("ITEM_LOCK_CHANGED", 2, 1)
+    local after3 = findRuneclothBtn()
+    assert(after3 and after3:GetParent():GetID() == 0 and after3:GetID() == 1)
+    assert(after3._entry.bag == 0 and after3._entry.slot == 1 and after3._entry.count == 7)
+    assert(not after3._locked and not after3._entry.isLocked)
+    assert(n.Bags.Container:GetSelectedButton() == after3)
+
+    -- Right-click #4 into Trade: bag 0 slot 1 locks -> all 4 stacks locked -> icon greys out (desaturated)
+    H.bags[0].slots[1].isLocked = true
+    H.fire("ITEM_LOCK_CHANGED", 0, 1)
+    local after4 = findRuneclothBtn()
+    assert(after4 and after4._locked == true and after4._entry.isLocked == true)
+
+    -- Removing Trade Slot #2 unlocks bag 0 slot 3 via TRADE_PLAYER_ITEM_CHANGED -> button unlocks and targets (0, 3)
+    H.bags[0].slots[3].isLocked = false
+    H.fire("TRADE_PLAYER_ITEM_CHANGED", 2)
+    local afterUnlock = findRuneclothBtn()
+    assert(afterUnlock and afterUnlock:GetParent():GetID() == 0 and afterUnlock:GetID() == 3)
+    assert(afterUnlock._entry.bag == 0 and afterUnlock._entry.slot == 3 and not afterUnlock._locked)
+
+    -- Cross-bag lock change during combat defers Rebuild via _dirty until combat ends
+    H.bags[2].slots[1].isLocked = false
+    H.setCombat(true)
+    H.bags[0].slots[3].isLocked = true
+    H.fire("ITEM_LOCK_CHANGED", 0, 3)
+    assert(n.Bags.Container._dirty == true)
+    assert(findRuneclothBtn():GetParent():GetID() == 0)
+    H.setCombat(false)
+    local afterCombat = findRuneclothBtn()
+    assert(afterCombat and afterCombat:GetParent():GetID() == 2 and afterCombat:GetID() == 1 and not afterCombat._locked)
+
+    _G.TradeFrame:Hide()
+    H.fire("TRADE_CLOSED")
+    assert(#H.errors == 0, H.errors[1])
+end
+
 print("Bags scanning, priority sections, stacking, search, bag bar and taint-safe pooling passed")
